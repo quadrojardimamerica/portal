@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src https://cuppttijpdagjuiunrkv.supabase.co; frame-src https://quadrojardimamerica.github.io; object-src 'none'; base-uri 'none'; form-action 'self'">
 <link rel="icon" type="image/png" href="assets/pwa/icone-192.png">
 <link rel="apple-touch-icon" href="assets/pwa/icone-192.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -660,8 +662,8 @@ function storeSession(d, emailFallback) {
     refresh_token: (d && d.refresh_token) || "",
     expires_at: d && d.expires_at ? d.expires_at * 1000
       : Date.now() + ((d && d.expires_in) || 3600) * 1000,
-    email: ((d && d.user && d.user.email) || emailFallback ||
-      jwtEmail(d && d.access_token) || "").toLowerCase()
+    email: (jwtEmail(d && d.access_token) ||
+      (d && d.user && d.user.email) || emailFallback || "").toLowerCase()
   };
   try { localStorage.setItem(AUTH_KEY, JSON.stringify(session)); } catch (e) {}
   return session;
@@ -669,7 +671,8 @@ function storeSession(d, emailFallback) {
 function loadSession() {
   try {
     var s = JSON.parse(localStorage.getItem(AUTH_KEY) || "null");
-    if (s && s.access_token && s.email) return s;
+    var tokenEmail = s && jwtEmail(s.access_token).toLowerCase();
+    if (s && s.access_token && tokenEmail) { s.email = tokenEmail; return s; }
   } catch (e) {}
   return null;
 }
@@ -717,9 +720,15 @@ function validData(d) {
    campos novos mechanical e events nascem vazios quando ainda não
    existem, sem apagar nada do que já está gravado. */
 function ensureDataShape(d) {
-  if (!d) return d;
-  if (!Array.isArray(d.mechanical)) d.mechanical = [];
-  if (!Array.isArray(d.events)) d.events = [];
+  if (!d || typeof d !== "object") return d;
+  ["brothers","weeks","mechanical","events"].forEach(function(k){
+    if (!Array.isArray(d[k])) d[k]=[];
+    d[k]=d[k].filter(function(x){return x && typeof x==="object";});
+  });
+  d.weeks.forEach(function(w){
+    if (!Array.isArray(w.parts)) w.parts=[];
+    w.parts=w.parts.filter(function(x){return x && typeof x==="object";});
+  });
   return d;
 }
 function syncNames() {
@@ -1324,7 +1333,7 @@ function renderCadastro() {
       html += "<li>" +
         '<div class="person-head"><span class="name">' + esc(b.name) + "</span>" +
         "<span>" + privChips(b) + "</span>" +
-        '<button type="button" class="btn small" data-person="' + b.id +
+        '<button type="button" class="btn small" data-person="' + esc(b.id) +
         '" aria-label="Abrir cadastro de ' + esc(b.name) + '">Abrir ›</button></div>' +
         ((b.aptitudes && b.aptitudes.length)
           ? '<div class="tags">' + aptitudeTags(b) + "</div>" : "") +
@@ -1737,7 +1746,7 @@ function aptitudeLabel(eligibility) {
 function partTitle(part) {
   return (part.number != null ? part.number + ". " : "") + part.title +
     (part.role ? " — " + part.role : "") +
-    (part.minutes != null ? " (" + part.minutes + " min)" : "");
+    (part.minutes != null ? " (" + esc(part.minutes) + " min)" : "");
 }
 function partAssignmentLabel(part, slot, room) {
   var person = part.section === "faca"
@@ -2194,17 +2203,17 @@ function renderCalendario() {
         if (canEdit() && e.manualId !== null) {
           html += '<p class="rowflex" style="margin:.5rem 0 0">' +
             '<button type="button" class="btn small" ' +
-            'data-cal-edit="' + e.manualId + '">Corrigir</button>';
+            'data-cal-edit="' + esc(e.manualId) + '">Corrigir</button>';
           if (cal.confirmDeleteId === e.manualId) {
             html += "<span><b>Apagar este evento do calendário?</b>" +
               '</span><button type="button" class="btn small danger" ' +
-              'data-cal-delete-yes="' + e.manualId +
+              'data-cal-delete-yes="' + esc(e.manualId) +
               '">Sim, apagar</button>' +
               '<button type="button" class="btn small" ' +
               'data-cal-delete-no="1">Não</button>';
           } else {
             html += '<button type="button" class="btn small" ' +
-              'data-cal-delete="' + e.manualId +
+              'data-cal-delete="' + esc(e.manualId) +
               '">Apagar</button>';
           }
           html += "</p>";
@@ -3191,7 +3200,7 @@ function mechMonthButton(month, weeks, selectedKey) {
   }).length;
   var selected = month.key === selectedKey;
   return '<button type="button" class="mechbtn" style="' +
-    monthStyle(month) + '" data-mech-month="' + month.key +
+    monthStyle(month) + '" data-mech-month="' + esc(month.key) +
     '" aria-pressed="' + selected + '" aria-label="' +
     esc(month.label + (count === 0
       ? ", ainda sem folha de reunião"
@@ -3371,7 +3380,7 @@ function renderMecanica() {
         } else if (canEdit()) {
           html += '<button type="button" class="mech-name' +
             (warning ? " warn" : name ? "" : " blank") +
-            '" data-mech-slot="' + week.id + "|" + day.key + "|" +
+            '" data-mech-slot="' + esc(week.id) + "|" + day.key + "|" +
             slot.key + '" aria-label="' +
             esc(mechSlotAriaLabel(slot.key, slot.label) +
               ", semana " + (weekIndex + 1) + ", " +
@@ -3567,7 +3576,7 @@ function renderMechPicker(weeks, monthWeeksList, display, warnings,
         }).join(" · ");
         html += '<button type="button" class="pickperson' +
           (candidate.selected ? " selected" : "") +
-          '" data-mech-pick="' + brother.id + '" aria-pressed="' +
+          '" data-mech-pick="' + esc(brother.id) + '" aria-pressed="' +
           candidate.selected + '" aria-label="' +
           esc("Escolher " + brother.name + " para " +
             mechSlotAriaLabel(slot.key, slot.label) + ", semana " +
@@ -4218,7 +4227,7 @@ function renderNvmc() {
     if (!weeks.length) return;
     var monthOpen = nvmc.monthKey === month.key;
     html += '<button type="button" class="monthbtn" style="' +
-      monthStyle(month) + '" data-month="' + month.key +
+      monthStyle(month) + '" data-month="' + esc(month.key) +
       '" aria-expanded="' + monthOpen + '">' +
       "<span>" + esc(month.label) + '</span><span aria-hidden="true">' +
       (monthOpen ? "▾" : "▸") + "</span></button>";
@@ -4233,12 +4242,12 @@ function renderNvmc() {
     var monthS89Count = s89MonthSlips(weeks).length;
     html += '<p class="no-print rowflex" style="margin:.75rem 0 0">' +
       '<button type="button" class="btn small" data-download-month="' +
-      month.key + '" aria-label="Baixar todas as reuniões de ' +
+      esc(month.key) + '" aria-label="Baixar todas as reuniões de ' +
       esc(month.label) + ' num PDF só, com uma folha A4 por reunião, ' +
       'na ordem, com os nomes designados">' +
       "Baixar todas as reuniões do mês</button>" +
       '<button type="button" class="btn small" data-download-s89-month="' +
-      month.key + '"' + (monthS89Count === 0 ? " disabled" : "") +
+      esc(month.key) + '"' + (monthS89Count === 0 ? " disabled" : "") +
       ' aria-label="' + esc(monthS89Count === 0
         ? "Baixar todas as S-89-T de " + month.label +
           ": nenhuma ainda. Designe nomes na Leitura da Bíblia e em " +
@@ -4384,7 +4393,7 @@ function nameField(part, entry) {
     ui.nvmc.openSlot.slot === entry.slot && ui.nvmc.openSlot.room === entry.room;
   return '<div class="namefield">' + inner +
     '<button type="button" class="namebtn' + (entry.brotherName ? " filled" : "") +
-    '" data-slot="' + part.id + "|" + entry.slot + "|" + entry.room +
+    '" data-slot="' + esc(part.id) + "|" + entry.slot + "|" + entry.room +
     '" aria-expanded="' + !!open + '" aria-label="' + esc(label) + ": " +
     esc(entry.brotherName
       ? entry.brotherName + ". Toque para trocar o nome."
@@ -4401,11 +4410,11 @@ function renderPart(week, part) {
      Sala B e a Sala C, quando abertas. Em Faça Seu Melhor no
      Ministério os dois campinhos continuam embaixo, com o local. */
   var html = '<div class="part"><div class="parthead"><p class="ptitle">' +
-    (part.number != null ? "<b>" + part.number + ". </b>" : "") +
+    (part.number != null ? "<b>" + esc(part.number) + ". </b>" : "") +
     esc(part.title) +
     (part.role ? " <b>— " + esc(part.role) + "</b>" : "") +
     (part.minutes != null
-      ? ' <span class="dim">(' + part.minutes + " min)</span>" : "") + "</p>" +
+      ? ' <span class="dim">(' + esc(part.minutes) + " min)</span>" : "") + "</p>" +
     (two ? "" : nameField(part,
       entriesOfRoom(part, "salao-principal")[0])) + "</div>";
   if (hasRoom) {
@@ -4421,11 +4430,11 @@ function renderPart(week, part) {
           html += ' <span class="small-text">Tirar a ' + esc(roomLabel(room)) +
             (hasNames ? " e os nomes designados nela" : "") + "?</span> " +
             '<button type="button" class="btn tiny danger" data-remove-room-yes="' +
-            part.id + "|" + room + '">Sim, tirar</button> ' +
+            esc(part.id) + "|" + room + '">Sim, tirar</button> ' +
             '<button type="button" class="btn tiny" data-remove-room-no="1">Não</button>';
         } else {
           html += ' <button type="button" class="toolbtn" data-remove-room="' +
-            part.id + "|" + room + '">Tirar ' + esc(roomLabel(room)) + "</button>";
+            esc(part.id) + "|" + room + '">Tirar ' + esc(roomLabel(room)) + "</button>";
         }
       }
       html += '</p><div class="namefields">';
@@ -4439,17 +4448,17 @@ function renderPart(week, part) {
       ["sala-b", "sala-c"].forEach(function (room) {
         if (!extraRoomOpen(part, room)) {
           html += '<button type="button" class="toolbtn add" data-add-room="' +
-            part.id + "|" + room + '">+ Designar ' + esc(roomLabel(room)) + "</button>";
+            esc(part.id) + "|" + room + '">+ Designar ' + esc(roomLabel(room)) + "</button>";
         }
       });
-      html += '<button type="button" class="toolbtn" data-s89="' + part.id +
+      html += '<button type="button" class="toolbtn" data-s89="' + esc(part.id) +
         '" aria-pressed="' + !!part.s89Enabled + '" aria-label="S-89-T de ' +
         esc(partTitle(part)) + ": " + (part.s89Enabled
           ? "ativado, preenche o papel. Toque para desativar."
           : "desativado, não preenche o papel. Toque para ativar.") +
         '">S-89-T ' + (part.s89Enabled ? "✓" : "desativado") + "</button>";
       if (two) {
-        html += '<button type="button" class="toolbtn" data-s89-copies="' + part.id +
+        html += '<button type="button" class="toolbtn" data-s89-copies="' + esc(part.id) +
           '" aria-pressed="' + (part.s89Copies === 2) + '" aria-label="Vias do S-89-T de ' +
           esc(partTitle(part)) + ": " + (part.s89Copies === 2
             ? "duas vias. Toque para deixar uma via só."
@@ -4462,10 +4471,10 @@ function renderPart(week, part) {
         if (ui.nvmc.confirmClearPartId === part.id) {
           html += '<span class="small-text">Limpar os nomes desta parte?</span>' +
             '<button type="button" class="btn tiny danger" data-clear-part-yes="' +
-            part.id + '">Sim, limpar</button>' +
+            esc(part.id) + '">Sim, limpar</button>' +
             '<button type="button" class="btn tiny" data-clear-part-no="1">Não</button>';
         } else {
-          html += '<button type="button" class="toolbtn" data-clear-part="' + part.id +
+          html += '<button type="button" class="toolbtn" data-clear-part="' + esc(part.id) +
             '"' + (partHasNames ? "" : " disabled") +
             ' aria-label="Limpar esta parte, ' + esc(partTitle(part)) +
             ': desmarca o irmão ou irmã e o ajudante já escolhidos">Limpar esta parte</button>';
@@ -4576,7 +4585,7 @@ function renderPicker(week, part) {
       var selected = entry.brotherId === e.brother.id;
       var cls = selected ? "selected" : inM ? "blue" : e.alreadyUsed ? "red" : "green";
       html += '<button type="button" class="pickname ' + cls + '" data-pick="' +
-        e.brother.id + '" aria-pressed="' + selected + '" aria-label="Escolher ' +
+        esc(e.brother.id) + '" aria-pressed="' + selected + '" aria-label="Escolher ' +
         esc(e.brother.name) + " para " + esc(partAssignmentLabel(part, open.slot, open.room)) +
         (inM ? ". Já foi escolhido nesta reunião."
           : e.alreadyUsed ? ". Já foi designado nesta parte neste rodízio."
@@ -5128,11 +5137,11 @@ function renderPrintSheet(month, week) {
         '"></span>';
   }
   function title(part) {
-    return (part.number != null ? "<b>" + part.number + ". </b>" : "") +
+    return (part.number != null ? "<b>" + esc(part.number) + ". </b>" : "") +
       esc(part.title) +
       (part.role ? " <b>— " + esc(part.role) + "</b>" : "") +
       (part.minutes != null
-        ? ' <span style="color:#5b6b76">(' + part.minutes + " min)</span>" : "");
+        ? ' <span style="color:#5b6b76">(' + esc(part.minutes) + " min)</span>" : "");
   }
   function roomRow(part) {
     /* Só os nomes designados, sem o local (Salão principal, Sala B
@@ -5681,7 +5690,7 @@ function downloadMechanicalPdf(month, weeks, events, display) {
   text("Congregação Jardim América", A4_WIDTH / 2, footerTop, 10.5,
     false, "#555555", "center");
   downloadPdfBytes(pdfBytesFromPages([ops]),
-    "escala-designacoes-mecanicas-" + month.key + ".pdf");
+    "escala-designacoes-mecanicas-" + esc(month.key) + ".pdf");
 }
 
 /* Papelzinhos S-89-T: seis por folha A4, com linha pontilhada e
@@ -5971,6 +5980,7 @@ function parseInviteHash() {
 }
 (function boot() {
   var inv = parseInviteHash();
+  if (inv) { try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} }
   if (inv && inv.error) {
     showLogin("Este link venceu ou já foi usado. Toque em “Esqueci minha " +
       "senha” para receber um link novo.");
