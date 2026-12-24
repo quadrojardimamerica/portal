@@ -19,6 +19,15 @@
   - Nenhuma senha fica escrita nesta página: cada um cria a própria
     senha pelo link do convite ou do "Esqueci minha senha", na tela
     do Portal.
+  - Territórios e Pedidos e Entregas de Publicações (Camargo
+    autorizou trazer os dois em 24/12/2026) abrem dentro do Portal,
+    embutidos na área da aba, com botão discreto "Abrir em tela
+    cheia" para o link separado. Sem copiar dados e sem tabela nova:
+    Territórios continua na tabela app_state (Camargo e Jamenson
+    administradores, dirigentes limitados), Publicações na
+    publicacoes_estado (só o Camargo) e o Portal na portal_estado.
+    Os aplicativos separados continuam funcionando; nada é apagado
+    até o aval do Camargo. O Adriano não vê essas duas abas.
 
   DADOS: ficam na tabela portal_estado (linha id = 'portal', coluna
   dados, no formato {brothers, weeks}). A página carrega
@@ -309,6 +318,20 @@ button.chip[aria-pressed="false"]{background:var(--surface);border-color:var(--b
 .rules li{margin:.55rem 0}
 .center{text-align:center;padding-top:2.5rem}
 .center p{max-width:28rem;margin:.8rem auto}
+/* Territórios e Pedidos e Entregas de Publicações dentro do Portal:
+   o aplicativo de verdade embutido na área da aba, ocupando a largura
+   e a altura disponíveis, com só o título e o botão discreto para
+   abrir o link separado em tela cheia. */
+.wrap.embed-wrap{max-width:none;padding-bottom:1rem}
+@media (min-width:1024px){
+  .layout.embed-layout .content{max-width:none}
+}
+.embed-head{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1rem;
+  margin:.9rem 0 .6rem}
+.embed-head h1{margin:0;flex:1;min-width:11rem}
+.embed-frame{display:block;width:100%;height:calc(100vh - 13rem);
+  height:calc(100dvh - 13rem);min-height:30rem;
+  border:1px solid var(--border);border-radius:1rem;background:var(--surface)}
 /* janelinhas de confirmação */
 .modal-back{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.6);
   display:flex;align-items:center;justify-content:center;padding:1rem}
@@ -335,7 +358,7 @@ button.chip[aria-pressed="false"]{background:var(--surface);border-color:var(--b
 .s89slip{position:relative;border:.28cqw dashed #8a9aa5;
   padding:1.7cqw 2.4cqw;overflow:hidden}
 @media print{
-  .topbar,.sidebar,#menu-btn,.no-print,.overlay-bar{display:none!important}
+  .topbar,.sidebar,#menu-btn,.no-print,.overlay-bar,.embed-head,.embed-frame{display:none!important}
   body{background:#fff;color:#16232c;padding:0}
   .wrap{max-width:none;padding:0}
   .sheet{border:0;border-radius:0;margin:0;padding:0}
@@ -381,14 +404,25 @@ var ADRIANO_TABS = [
   "Cadastro de Privilégios dos Irmãos",
   "Nossa Vida e Ministério Cristão"
 ];
+/* Territórios e Pedidos e Entregas de Publicações dentro do Portal
+   (Camargo autorizou trazer os dois em 24/12/2026): as abas abrem os
+   aplicativos de verdade embutidos na área da aba, sem copiar dado
+   nenhum e sem tabela nova. Os dados, as regras e as permissões
+   continuam exatamente os de hoje — Territórios na tabela app_state,
+   com Camargo e Jamenson administradores e dirigentes limitados;
+   Publicações na tabela publicacoes_estado, só do Camargo; o Portal
+   na portal_estado. Os aplicativos separados continuam funcionando
+   nos mesmos endereços, e o botão "Abrir em tela cheia" abre o link
+   separado numa aba nova. Nada é apagado até o aval do Camargo,
+   depois de ele e o irmão Jamenson conferirem tudo no Portal. O
+   irmão Adriano não vê estas abas: continua só com o Cadastro de
+   Privilégios e Nossa Vida e Ministério Cristão. */
 var EXTERNAL = {
   "Pedidos e Entregas de Publicações": {
-    url: "https://quadrojardimamerica.github.io/publicacoes/",
-    text: "Os pedidos e as entregas continuam no aplicativo que já existe. Toque para abrir."
+    url: "https://quadrojardimamerica.github.io/publicacoes/"
   },
   "Territórios": {
-    url: "https://quadrojardimamerica.github.io/territorios/",
-    text: "Os territórios continuam no aplicativo que já existe. Toque para abrir."
+    url: "https://quadrojardimamerica.github.io/territorios/"
   }
 };
 var PRIVILEGES = [
@@ -881,7 +915,8 @@ function render() {
   if (!session) { showLogin(); return; }
   var tabs = allowedTabs();
   var role = myRole();
-  var html = '<div class="wrap">';
+  var isEmbed = !!(role && EXTERNAL[ui.tab] && tabs.indexOf(ui.tab) >= 0);
+  var html = '<div class="wrap' + (isEmbed ? " embed-wrap" : "") + '">';
   html += '<div class="topbar">' +
     (role && role.canEdit
       ? '<span class="viewonly">Você pode editar</span>' +
@@ -900,7 +935,8 @@ function render() {
     return;
   }
   if (tabs.indexOf(ui.tab) < 0) ui.tab = tabs[0];
-  html += '<div class="layout"><div class="sidebar">' +
+  html += '<div class="layout' + (isEmbed ? " embed-layout" : "") +
+    '"><div class="sidebar">' +
     '<button type="button" class="btn" id="menu-btn" aria-expanded="' + ui.menuOpen +
     '" aria-controls="menu-de-abas">' + (ui.menuOpen ? "Fechar abas" : "☰ Abas") + "</button>" +
     '<nav id="menu-de-abas" class="navtabs' + (ui.menuOpen ? " open" : "") +
@@ -933,6 +969,24 @@ function render() {
   wireModals();
 }
 function renderContent() {
+  /* Territórios e Publicações são os aplicativos de verdade embutidos,
+     com dados e login próprios: abrem direto na aba, sem esperar os
+     dados do Portal (portal_estado) carregarem. Quem chega aqui já
+     entrou no Portal e tem a aba liberada — o irmão Adriano não tem. */
+  var ext = EXTERNAL[ui.tab];
+  if (ext) {
+    return '<div class="embed-head"><h1>' + esc(ui.tab) + "</h1>" +
+      '<a class="btn small" href="' + esc(ext.url) +
+      '" target="_blank" rel="noreferrer" aria-label="Abrir ' + esc(ui.tab) +
+      ' em tela cheia, no link separado">Abrir em tela cheia</a></div>' +
+      '<iframe id="embed-frame" class="embed-frame" src="' + esc(ext.url) +
+      '" title="' + esc(ui.tab) + '"' +
+      ' allow="clipboard-read; clipboard-write; web-share; fullscreen"' +
+      " allowfullscreen>" +
+      '<p>Seu navegador não mostrou o aplicativo aqui dentro. ' +
+      '<a href="' + esc(ext.url) + '" target="_blank" rel="noreferrer">' +
+      "Abrir em tela cheia</a></p></iframe>";
+  }
   if (loading)
     return "<h1>" + esc(ui.tab) + '</h1><p class="dim">Carregando…</p>';
   if (dataError === "network" || dataError === "load")
@@ -950,19 +1004,33 @@ function renderContent() {
       "</p>";
   if (ui.tab === "Cadastro de Privilégios dos Irmãos") return renderCadastro();
   if (ui.tab === "Nossa Vida e Ministério Cristão") return renderNvmc();
-  var ext = EXTERNAL[ui.tab];
-  if (ext) {
-    return '<section class="center"><h1>' + esc(ui.tab) + "</h1><p>" + esc(ext.text) +
-      '</p><p><a class="btn primary" href="' + esc(ext.url) +
-      '" target="_blank" rel="noreferrer">Abrir o aplicativo</a></p></section>';
-  }
   return '<section class="center"><h1>' + esc(ui.tab) + "</h1>" +
     "<p>Esta aba ainda vai ser construída. Por enquanto, o cadastro de " +
     "privilégios dos irmãos é a base de tudo.</p></section>";
 }
+/* O aplicativo embutido ocupa a altura que sobra na tela, do ponto
+   onde ele começa até o fim da janela (no mínimo uma altura boa de
+   usar no celular; aí a página rola um pouquinho). */
+var embedResizeWired = false;
+function fitEmbedFrame() {
+  var frame = $("#embed-frame");
+  if (!frame) return;
+  var docTop = frame.getBoundingClientRect().top +
+    (window.pageYOffset || document.documentElement.scrollTop || 0);
+  var available = window.innerHeight - docTop - 16;
+  frame.style.height = Math.max(420, Math.round(available)) + "px";
+}
 function wireContent() {
   var retry = $("#retry-btn");
   if (retry) retry.onclick = function () { fetchData(); };
+  if (EXTERNAL[ui.tab]) {
+    fitEmbedFrame();
+    if (!embedResizeWired) {
+      embedResizeWired = true;
+      window.addEventListener("resize", fitEmbedFrame);
+      window.addEventListener("orientationchange", fitEmbedFrame);
+    }
+  }
   if (ui.tab === "Cadastro de Privilégios dos Irmãos") wireCadastro();
   if (ui.tab === "Nossa Vida e Ministério Cristão") wireNvmc();
 }
