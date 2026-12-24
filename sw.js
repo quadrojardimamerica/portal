@@ -1,4 +1,4 @@
-var CACHE = "portal-designacoes-v7";
+var CACHE = "portal-designacoes-v8";
 self.addEventListener("install", function (e) { self.skipWaiting(); });
 self.addEventListener("activate", function (e) {
   e.waitUntil(caches.keys().then(function (ks) {

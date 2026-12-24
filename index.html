@@ -11,7 +11,6 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Portal">
-<meta name="theme-color" content="#1e4d6b">
 <title>Portal das Designações</title>
 <!--
   Portal das Designações — publicação de verdade no GitHub Pages
@@ -293,7 +292,9 @@ button.chip[aria-pressed="false"]{background:var(--surface);border-color:var(--b
 .song{color:var(--dim);margin:.9rem 0 .2rem}
 .part{padding:.7rem 0;border-bottom:1px solid var(--border)}
 .part:last-child{border-bottom:0}
-.part .ptitle{margin:0;font-size:1.05rem}
+.parthead{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem}
+.part .ptitle{margin:0;font-size:1.05rem;flex:1;min-width:min(14rem,100%)}
+.parthead .namefield{flex:none;min-width:min(10rem,100%);max-width:100%}
 .part .room{font-weight:700;font-size:.92rem;margin:.7rem 0 .3rem}
 .part .role{color:var(--dim);font-size:.85rem;display:block;margin-bottom:.2rem}
 .namefields{display:flex;flex-wrap:wrap;gap:.5rem}
@@ -3795,8 +3796,9 @@ function renderRules() {
     "forem, <strong>não sai nenhuma via</strong> daquela parte. " +
     "Publicadores e os demais continuam recebendo normalmente. " +
     "No botão <strong>Imprimir S-89-T preenchido</strong>, os papelzinhos " +
-    "das partes ativadas saem com Nome, Ajudante quando houver, Data da " +
-    "reunião só em números, Número da parte e Local marcado com tique, seis " +
+    "das partes ativadas saem com Nome, Ajudante quando houver, Data só " +
+    "do dia da reunião do meio de semana (sem o intervalo da semana: em " +
+    "janeiro, 4, 11, 18 e 25), Número da parte e Local marcado com tique, seis " +
     "por folha A4, com linha pontilhada e tesourinha para cortar. O arquivo " +
     "baixa já com o nome <strong>S-89-T</strong> seguido do mês, tipo " +
     "<strong>S-89-T fevereiro.pdf</strong>.</li>" +
@@ -3842,7 +3844,8 @@ function renderRules() {
     "reuniões, com as mesmas regras dos papelzinhos de cada semana — só " +
     "Leitura da Bíblia e Faça Seu Melhor no Ministério, vias conforme " +
     "configurado, Sala B e Sala C quando houver, papelzinho desativado " +
-    "fora, ancião ou servo ministerial sem via e data só em números. " +
+    "fora, ancião ou servo ministerial sem via e data só do dia da " +
+    "reunião do meio de semana, sem o intervalo da semana. " +
     "O arquivo baixa já com o nome " +
     "<strong>S-89-T</strong> seguido do mês, tipo " +
     "<strong>S-89-T fevereiro.pdf</strong>.</li>" +
@@ -4391,14 +4394,22 @@ function nameField(part, entry) {
 function renderPart(week, part) {
   var two = part.section === "faca";
   var hasRoom = partHasRoom(part);
-  var html = '<div class="part"><p class="ptitle">' +
+  /* Na Leitura da Bíblia (um nome só, com salas), o campinho do
+     Salão principal fica do lado direito, na frente do título, no
+     mesmo padrão de todas as outras partes de um nome só, e não
+     embaixo do título (Camargo, 24/12/2026); embaixo ficam só a
+     Sala B e a Sala C, quando abertas. Em Faça Seu Melhor no
+     Ministério os dois campinhos continuam embaixo, com o local. */
+  var html = '<div class="part"><div class="parthead"><p class="ptitle">' +
     (part.number != null ? "<b>" + part.number + ". </b>" : "") +
     esc(part.title) +
     (part.role ? " <b>— " + esc(part.role) + "</b>" : "") +
     (part.minutes != null
-      ? ' <span class="dim">(' + part.minutes + " min)</span>" : "") + "</p>";
+      ? ' <span class="dim">(' + part.minutes + " min)</span>" : "") + "</p>" +
+    (two ? "" : nameField(part,
+      entriesOfRoom(part, "salao-principal")[0])) + "</div>";
   if (hasRoom) {
-    var roomsShown = ["salao-principal"];
+    var roomsShown = two ? ["salao-principal"] : [];
     if (extraRoomOpen(part, "sala-b")) roomsShown.push("sala-b");
     if (extraRoomOpen(part, "sala-c")) roomsShown.push("sala-c");
     roomsShown.forEach(function (room) {
@@ -4462,10 +4473,9 @@ function renderPart(week, part) {
       }
       html += "</div>";
     }
-  } else {
-    html += '<div class="namefields" style="margin-top:.4rem">' +
-      nameField(part, entriesOfRoom(part, "salao-principal")[0]) + "</div>";
   }
+  /* Parte de um nome só já mostrou o campinho do lado direito do
+     título, no cabeçalho da parte; embaixo não repete. */
   if (canEdit() && ui.nvmc.openSlot && ui.nvmc.openSlot.partId === part.id)
     html += renderPicker(week, part);
   return html + "</div>";
@@ -5678,22 +5688,25 @@ function downloadMechanicalPdf(month, weeks, events, display) {
    tesourinha para cortar. Só as partes ativadas da Leitura da Bíblia
    e de Faça Seu Melhor no Ministério, com nome designado; duas vias
    em Faça Seu Melhor no Ministério preenchem o papelzinho duas vezes
-   em sequência. A data da reunião vai só em números. Ancião ou servo
+   em sequência. A data é só o dia da reunião do meio de semana, sem
+   o intervalo da semana (Camargo, 24/12/2026). Ancião ou servo
    ministerial designado não recebe S-89-T (Camargo, 24/12/2026): a
    via dele não sai, sem apagar o nome nem a designação da folha. */
-function weekDateRange(weekKey) {
-  var start = new Date(weekKey + "T00:00:00");
-  var end = new Date(start);
-  end.setDate(end.getDate() + 6);
-  function numeric(d) {
-    return ("0" + d.getDate()).slice(-2) + "/" +
-      ("0" + (d.getMonth() + 1)).slice(-2) + "/" + d.getFullYear();
-  }
-  return numeric(start) + " a " + numeric(end);
+/* Data da reunião no papelzinho: só o dia da reunião do meio de
+   semana, sem o intervalo da semana (Camargo, 24/12/2026, com foto
+   do papelzinho mostrando "04/01/2027 a 10/01/2027"): em janeiro de
+   2027 as datas são 4, 11, 18 e 25, que é a segunda-feira guardada
+   na folha (weekKey). Só em números, sem mês por extenso, no
+   formato 04/01/2027. Vale na prévia, no PDF da semana e no Baixar
+   todas as S-89-T do mês, que reaproveitam esta mesma lista. */
+function meetingDate(weekKey) {
+  var day = new Date(weekKey + "T00:00:00");
+  return ("0" + day.getDate()).slice(-2) + "/" +
+    ("0" + (day.getMonth() + 1)).slice(-2) + "/" + day.getFullYear();
 }
 function s89Slips(week) {
   var slips = [];
-  var date = weekDateRange(week.weekKey);
+  var date = meetingDate(week.weekKey);
   /* Regra de Camargo (24/12/2026): ancião ou servo ministerial
      designado em Nossa Vida e Ministério Cristão não recebe S-89-T —
      ele mesmo, servo ministerial, apareceu designado e o papelzinho
@@ -5846,7 +5859,8 @@ function downloadS89Pdf(week) {
    ordem, com as mesmas regras de sempre — só Leitura da Bíblia e
    Faça Seu Melhor no Ministério, vias conforme configurado, Sala B e
    Sala C quando houver, papelzinho desativado fora, ancião ou servo
-   ministerial sem via e data só em números — seis por folha A4, em
+   ministerial sem via e data só do dia da reunião do meio de
+   semana, sem o intervalo da semana — seis por folha A4, em
    sequência. Baixa já com o nome
    "S-89-T" seguido do mês, tipo "S-89-T fevereiro.pdf". */
 function s89MonthSlips(weeks) {
