@@ -1,4 +1,4 @@
-var CACHE = "portal-designacoes-v1";
+var CACHE = "portal-designacoes-v2";
 self.addEventListener("install", function (e) { self.skipWaiting(); });
 self.addEventListener("activate", function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
@@ -11,8 +11,10 @@ self.addEventListener("fetch", function (e) {
   var url = new URL(e.request.url);
   if (url.origin !== location.origin) return;
   e.respondWith(fetch(e.request).then(function (r) {
-    var copia = r.clone();
-    caches.open(CACHE).then(function (c) { c.put(e.request, copia); });
+    if (r.ok) {
+      var copia = r.clone();
+      caches.open(CACHE).then(function (c) { c.put(e.request, copia); });
+    }
     return r;
   }).catch(function () { return caches.match(e.request); }));
 });
