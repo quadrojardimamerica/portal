@@ -3787,7 +3787,14 @@ function renderRules() {
     "<strong>duas vias</strong>, uma para o irmão ou irmã e outra para o " +
     "ajudante, e o papelzinho sai preenchido duas vezes em sequência; tocando " +
     "nele, deixa <strong>uma via só</strong>. A Leitura da Bíblia é uma via " +
-    "só. No botão <strong>Imprimir S-89-T preenchido</strong>, os papelzinhos " +
+    "só. <strong>Ancião ou servo ministerial não recebe S-89-T:</strong> " +
+    "se ele for designado, a <strong>via dele não sai</strong>, sem apagar " +
+    "o nome dele da folha. Em <strong>Faça Seu Melhor no Ministério</strong>, " +
+    "se só um dos dois — o irmão ou irmã ou o ajudante — for ancião ou " +
+    "servo ministerial, sai <strong>só a via do outro</strong>; se os dois " +
+    "forem, <strong>não sai nenhuma via</strong> daquela parte. " +
+    "Publicadores e os demais continuam recebendo normalmente. " +
+    "No botão <strong>Imprimir S-89-T preenchido</strong>, os papelzinhos " +
     "das partes ativadas saem com Nome, Ajudante quando houver, Data da " +
     "reunião só em números, Número da parte e Local marcado com tique, seis " +
     "por folha A4, com linha pontilhada e tesourinha para cortar. O arquivo " +
@@ -3806,8 +3813,8 @@ function renderRules() {
     "partes de Faça Seu Melhor no Ministério e as de Nossa Vida Cristã. " +
     "Presidente, Orações, Joias espirituais, Leitura da Bíblia e Estudo " +
     "bíblico de congregação entram sozinhos, a folha nova entra em branco " +
-    "no mês dela, com a cor do mês, já aberta para designar, e semana que " +
-    "atravessa o mês aparece nos dois meses, que é a mesma folha. Se errar " +
+    "no mês em que a semana começa, com a cor do mês, já aberta para " +
+    "designar, mesmo que a semana termine no mês seguinte. Se errar " +
     "algum título, é só colocar a mesma semana de novo: os títulos e tempos " +
     "são atualizados e os <strong>nomes já escolhidos continuam</strong>. " +
     "Só o Camargo, que pode editar, coloca semana manual; o botãozinho não " +
@@ -3835,7 +3842,8 @@ function renderRules() {
     "reuniões, com as mesmas regras dos papelzinhos de cada semana — só " +
     "Leitura da Bíblia e Faça Seu Melhor no Ministério, vias conforme " +
     "configurado, Sala B e Sala C quando houver, papelzinho desativado " +
-    "fora e data só em números. O arquivo baixa já com o nome " +
+    "fora, ancião ou servo ministerial sem via e data só em números. " +
+    "O arquivo baixa já com o nome " +
     "<strong>S-89-T</strong> seguido do mês, tipo " +
     "<strong>S-89-T fevereiro.pdf</strong>.</li>" +
     "<li><strong>Ordem da folha:</strong> Presidente e Oração inicial no " +
@@ -4231,7 +4239,8 @@ function renderNvmc() {
       ' aria-label="' + esc(monthS89Count === 0
         ? "Baixar todas as S-89-T de " + month.label +
           ": nenhuma ainda. Designe nomes na Leitura da Bíblia e em " +
-          "Faça Seu Melhor no Ministério, com o S-89-T ativado."
+          "Faça Seu Melhor no Ministério, com o S-89-T ativado. " +
+          "Ancião ou servo ministerial não recebe S-89-T."
         : "Baixar todas as S-89-T já preenchidas de " + month.label +
           " num PDF só: " + monthS89Count +
           " papelzinhos preenchidos, seis por folha A4, na ordem das " +
@@ -4306,7 +4315,13 @@ function renderSheet(month, week, ordinal) {
     '<div class="rowflex no-print" style="justify-content:center;margin-top:.8rem">' +
     '<button type="button" class="btn primary" id="print-open">Gerar impressão (folha A4)</button>' +
     '<button type="button" class="btn" id="s89-open"' + (slips === 0 ? " disabled" : "") +
-    ">Imprimir S-89-T preenchido" + (slips > 0 ? " (" + slips + ")" : "") + "</button>";
+    ' aria-label="' + esc(slips === 0
+      ? "Imprimir S-89-T preenchido: nenhum ainda. Designe nomes na " +
+        "Leitura da Bíblia e em Faça Seu Melhor no Ministério, com o " +
+        "S-89-T ativado. Ancião ou servo ministerial não recebe S-89-T."
+      : "Imprimir S-89-T preenchido da semana de " + week.label + ": " +
+        slips + " papelzinhos preenchidos, seis por folha A4") +
+    '">Imprimir S-89-T preenchido' + (slips > 0 ? " (" + slips + ")" : "") + "</button>";
   if (canEdit()) {
     html += '<button type="button" class="btn small" id="clear-week"' +
       (weekHasPlacedInfo(week) ? "" : " disabled") + ">Limpar " + esc(ordinal) +
@@ -4316,7 +4331,8 @@ function renderSheet(month, week, ordinal) {
   if (slips === 0) {
     html += '<p class="dim small-text">O S-89-T preenchido sai das partes ' +
       "ativadas da Leitura da Bíblia e de Faça Seu Melhor no Ministério, " +
-      "quando tiver nome designado.</p>";
+      "quando tiver nome designado. Ancião ou servo ministerial não " +
+      "recebe S-89-T.</p>";
   }
   html += "</header>";
   html += '<p class="song">Cântico ' + esc(week.openingSong) +
@@ -5109,28 +5125,40 @@ function renderPrintSheet(month, week) {
         ? ' <span style="color:#5b6b76">(' + part.minutes + " min)</span>" : "");
   }
   function roomRow(part) {
+    /* Só os nomes designados, sem o local (Salão principal, Sala B
+       ou Sala C) e sem botãozinho nenhum (Camargo, 24/12/2026). Na
+       Leitura da Bíblia o nome fica do lado direito, na frente do
+       título, no mesmo padrão de todas as outras partes de um nome
+       só, e não embaixo do título (Camargo, 24/12/2026); se houver
+       Sala B ou Sala C com nome, os nomes extras ficam empilhados
+       na mesma coluna da direita. */
+    if (part.section !== "faca") {
+      var rightHtml = '<div style="display:flex;align-items:flex-start;' +
+        "gap:4cqw;padding:" + cqw(1.05) +
+        ' 0;border-bottom:0.18cqw solid #e2e8ec">' +
+        '<span style="flex:1.15;font-size:' + cqw(2.35) +
+        ';line-height:1.3">' + title(part) + "</span>" +
+        '<span style="flex:0.85">';
+      roomPrintGroups(part).forEach(function (group) {
+        rightHtml += '<span style="display:block">' +
+          nameField(group.entries[0] ? group.entries[0].name : null) +
+          "</span>";
+      });
+      return rightHtml + "</span></div>";
+    }
     var html = '<div style="padding:' + cqw(1.05) +
       ' 0;border-bottom:0.18cqw solid #e2e8ec">' +
       '<p style="font-size:' + cqw(2.35) + ';line-height:1.3;margin:0">' +
       title(part) + "</p>";
-    /* Só os nomes designados, sem o local (Salão principal, Sala B
-       ou Sala C) e sem botãozinho nenhum (Camargo, 24/12/2026). */
     roomPrintGroups(part).forEach(function (group) {
       html += '<div style="margin-top:' + cqw(0.65) + '">';
-      if (part.section === "faca") {
-        html += '<div style="display:flex;gap:4cqw">';
-        group.entries.forEach(function (entry) {
-          html += '<div style="flex:1"><span style="display:block;font-size:' +
-            cqw(1.7) + ";color:#5b6b76;margin-bottom:" + cqw(0.3) + '">' +
-            esc(entry.person) + "</span>" + nameField(entry.name) + "</div>";
-        });
-        html += "</div>";
-      } else {
-        html += "<div>" +
-          nameField(group.entries[0] ? group.entries[0].name : null) +
-          "</div>";
-      }
-      html += "</div>";
+      html += '<div style="display:flex;gap:4cqw">';
+      group.entries.forEach(function (entry) {
+        html += '<div style="flex:1"><span style="display:block;font-size:' +
+          cqw(1.7) + ";color:#5b6b76;margin-bottom:" + cqw(0.3) + '">' +
+          esc(entry.person) + "</span>" + nameField(entry.name) + "</div>";
+      });
+      html += "</div></div>";
     });
     return html + "</div>";
   }
@@ -5242,43 +5270,59 @@ function buildPrintOps(month, week, scale) {
      de separação ficava com duas linhas no PDF baixado. O espaço do
      nome em branco continua reservado acima da separação. */
   function roomRow(part) {
+    /* Só os nomes designados, sem o local (Salão principal, Sala B
+       ou Sala C) e sem botãozinho nenhum, como na prévia A4
+       (Camargo, 24/12/2026). Na Leitura da Bíblia o nome fica do
+       lado direito, na frente do título, no mesmo padrão de todas
+       as outras partes de um nome só, e não embaixo do título
+       (Camargo, 24/12/2026); se houver Sala B ou Sala C com nome,
+       os nomes extras ficam empilhados na mesma coluna da direita. */
+    if (part.section !== "faca") {
+      var readingTitleLines = wrapText(partTitle(part), 13.5 * u, false,
+        nameX - left - 14);
+      readingTitleLines.forEach(function (line, i) {
+        text(line, left, y + i * 16.5 * u, 13.5 * u, false, "#16232c");
+      });
+      var nameLineCount = 0;
+      roomPrintGroups(part).forEach(function (group) {
+        var name = group.entries[0] ? group.entries[0].name : null;
+        if (name) {
+          var nameLines = wrapText(name, 13.5 * u, true, right - nameX);
+          nameLines.forEach(function (line, i) {
+            text(line, nameX, y + (nameLineCount + i) * 16.5 * u,
+              13.5 * u, true, "#16232c");
+          });
+          nameLineCount += Math.max(nameLines.length, 1);
+        } else {
+          nameLineCount += 1;
+        }
+      });
+      y += Math.max(readingTitleLines.length, nameLineCount, 1) *
+        16.5 * u + 8 * u;
+      separator(); y += 4 * u;
+      return;
+    }
     var titleLines = wrapText(partTitle(part), 13.5 * u, false, width);
     titleLines.forEach(function (line, i) {
       text(line, left, y + i * 16.5 * u, 13.5 * u, false, "#16232c");
     });
     y += titleLines.length * 16.5 * u + 3 * u;
-    /* Só os nomes designados, sem o local (Salão principal, Sala B
-       ou Sala C) e sem botãozinho nenhum, como na prévia A4
-       (Camargo, 24/12/2026). */
     roomPrintGroups(part).forEach(function (group) {
-      if (part.section === "faca") {
-        var columnWidth = group.entries.length === 1 ? width : (width - 18) / 2;
-        var columnHeight = 0;
-        group.entries.forEach(function (entry, index) {
-          var x = left + index * (columnWidth + 18);
-          text(entry.person, x, y, 9.5 * u, false, "#5b6b76");
-          var nameLines = entry.name ? wrapText(entry.name, 13.5 * u, true, columnWidth) : [];
-          if (entry.name) {
-            nameLines.forEach(function (line, li) {
-              text(line, x, y + 12 * u + li * 16.5 * u, 13.5 * u, true, "#16232c");
-            });
-          }
-          columnHeight = Math.max(columnHeight,
-            12 * u + Math.max(nameLines.length, 1) * 16.5 * u);
-        });
-        y += columnHeight + 4 * u;
-      } else {
-        var name = group.entries[0] ? group.entries[0].name : null;
-        if (name) {
-          var nameLines = wrapText(name, 13.5 * u, true, width);
-          nameLines.forEach(function (line, i) {
-            text(line, left, y + i * 16.5 * u, 13.5 * u, true, "#16232c");
+      var columnWidth = group.entries.length === 1 ? width : (width - 18) / 2;
+      var columnHeight = 0;
+      group.entries.forEach(function (entry, index) {
+        var x = left + index * (columnWidth + 18);
+        text(entry.person, x, y, 9.5 * u, false, "#5b6b76");
+        var nameLines = entry.name ? wrapText(entry.name, 13.5 * u, true, columnWidth) : [];
+        if (entry.name) {
+          nameLines.forEach(function (line, li) {
+            text(line, x, y + 12 * u + li * 16.5 * u, 13.5 * u, true, "#16232c");
           });
-          y += Math.max(nameLines.length, 1) * 16.5 * u + 4 * u;
-        } else {
-          y += 16.5 * u + 4 * u;
         }
-      }
+        columnHeight = Math.max(columnHeight,
+          12 * u + Math.max(nameLines.length, 1) * 16.5 * u);
+      });
+      y += columnHeight + 4 * u;
     });
     y += 4 * u; separator(); y += 4 * u;
   }
@@ -5634,7 +5678,9 @@ function downloadMechanicalPdf(month, weeks, events, display) {
    tesourinha para cortar. Só as partes ativadas da Leitura da Bíblia
    e de Faça Seu Melhor no Ministério, com nome designado; duas vias
    em Faça Seu Melhor no Ministério preenchem o papelzinho duas vezes
-   em sequência. A data da reunião vai só em números. */
+   em sequência. A data da reunião vai só em números. Ancião ou servo
+   ministerial designado não recebe S-89-T (Camargo, 24/12/2026): a
+   via dele não sai, sem apagar o nome nem a designação da folha. */
 function weekDateRange(weekKey) {
   var start = new Date(weekKey + "T00:00:00");
   var end = new Date(start);
@@ -5648,13 +5694,44 @@ function weekDateRange(weekKey) {
 function s89Slips(week) {
   var slips = [];
   var date = weekDateRange(week.weekKey);
+  /* Regra de Camargo (24/12/2026): ancião ou servo ministerial
+     designado em Nossa Vida e Ministério Cristão não recebe S-89-T —
+     ele mesmo, servo ministerial, apareceu designado e o papelzinho
+     foi preenchido, sem precisar. A via dele não sai, sem apagar o
+     nome nem a designação da folha. Em Faça Seu Melhor no Ministério,
+     se só um dos dois (irmão/irmã ou ajudante) for ancião ou servo
+     ministerial, sai só a via do outro; se os dois forem, não sai
+     nenhuma via daquela parte. Quem tem o privilégio é lido do
+     Cadastro de Privilégios; publicadores e os demais continuam
+     recebendo normalmente, com as vias já combinadas. Vale na
+     impressão da semana e no Baixar todas as S-89-T do mês, que
+     reaproveita esta mesma lista. */
+  var elderOrServoIds = {};
+  (data ? data.brothers : []).forEach(function (b) {
+    var privs = b.privileges || [];
+    if (privs.indexOf("anciao") >= 0 || privs.indexOf("servo") >= 0)
+      elderOrServoIds[b.id] = true;
+  });
   week.parts.forEach(function (part) {
     if (!partHasRoom(part) || !part.s89Enabled) return;
-    var copies = part.section === "faca" && part.s89Copies === 2 ? 2 : 1;
+    var baseCopies = part.section === "faca" && part.s89Copies === 2 ? 2 : 1;
     ROOMS.forEach(function (r) {
       var names = roomNames(part, r.key);
       var name = names.slot1Name || names.slot2Name;
       if (!name) return;
+      /* Tira só a via de quem é ancião ou servo ministerial: a do
+         irmão/irmã designado (ou de quem estiver designado sozinho,
+         como na Leitura da Bíblia) e, quando a parte está com duas
+         vias, a do ajudante. Com uma via só, a via é a do designado:
+         ajudante ancião ou servo não tira a via de quem faz a parte. */
+      var mainId = names.slot1Id != null ? names.slot1Id : names.slot2Id;
+      var helperId = names.slot1Id != null ? names.slot2Id : null;
+      var copies = baseCopies;
+      if (mainId != null && elderOrServoIds[mainId])
+        copies = helperId == null ? 0 : copies - 1;
+      if (baseCopies === 2 && helperId != null && elderOrServoIds[helperId])
+        copies -= 1;
+      if (copies < 0) copies = 0;
       for (var copy = 0; copy < copies; copy++) {
         slips.push({ name: name,
           helper: names.slot1Name ? names.slot2Name : null,
@@ -5768,8 +5845,9 @@ function downloadS89Pdf(week) {
    reunião por reunião. Reaproveita os papelzinhos de cada semana na
    ordem, com as mesmas regras de sempre — só Leitura da Bíblia e
    Faça Seu Melhor no Ministério, vias conforme configurado, Sala B e
-   Sala C quando houver, papelzinho desativado fora e data só em
-   números — seis por folha A4, em sequência. Baixa já com o nome
+   Sala C quando houver, papelzinho desativado fora, ancião ou servo
+   ministerial sem via e data só em números — seis por folha A4, em
+   sequência. Baixa já com o nome
    "S-89-T" seguido do mês, tipo "S-89-T fevereiro.pdf". */
 function s89MonthSlips(weeks) {
   var slips = [];
