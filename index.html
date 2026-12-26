@@ -1970,6 +1970,7 @@ function rotationBrothers(part, weekKey, allowedSex) {
 function inMeetingIds(week) {
   var ids = {};
   week.parts.forEach(function (p) {
+    if (p.eligibility === "oracao") return;
     ROOMS.forEach(function (r) {
       var names = roomNames(p, r.key);
       if (names.slot1Id != null) ids[names.slot1Id] = true;
@@ -1986,8 +1987,8 @@ function inMeetingIds(week) {
    semana vem primeiro nas listas; quem já está nela vem no fim,
    marcado "já nesta semana", e escolher essa pessoa pede Sim/Não
    dizendo onde ela já está — repetir bem raro, sem proibir. A
-   oração do meio de semana da mecânica é a mesma da folha, então
-   não conta como repetição à parte. */
+   Oração nunca conflita, dos dois lados: quem só fez oração não
+   entra nesta conta; as travas das duas orações são à parte. */
 function mechanicalDisplayForWeek(week) {
   var events = allSpecialEvents();
   var weeks = mechanicalWeeks(events);
@@ -2001,6 +2002,7 @@ function weekUsage(week, exclude) {
     if (usage[id].indexOf(where) < 0) usage[id].push(where);
   }
   (week.parts || []).forEach(function (part) {
+    if (part.eligibility === "oracao") return;
     ROOMS.forEach(function (r) {
       var names = roomNames(part, r.key);
       [{ slot: 1, id: names.slot1Id },
@@ -2016,8 +2018,7 @@ function weekUsage(week, exclude) {
   var display = mechanicalDisplayForWeek(week);
   mechDaysForWeek(week).forEach(function (day) {
     day.slots.forEach(function (slot) {
-      if (!isMechWeekendDay(day.key) && isMechPrayerSlot(slot.key))
-        return;
+      if (isMechPrayerSlot(slot.key)) return;
       if (exclude && exclude.kind === "mech" &&
           exclude.day === day.key && exclude.slotKey === slot.key)
         return;
@@ -2792,6 +2793,8 @@ function mechanicalDisplayNames(weeks, events) {
   var display = {};
   var functionCount = {}, totalCount = {};
   function countUse(brotherId, slotLabel) {
+    if (slotLabel === "Oração Inicial" || slotLabel === "Oração Final")
+      slotLabel = "Oração";
     var key = brotherId + ":" + slotLabel;
     functionCount[key] = (functionCount[key] || 0) + 1;
     totalCount[brotherId] = (totalCount[brotherId] || 0) + 1;
@@ -2946,28 +2949,34 @@ function mechanicalDisplayNames(weeks, events) {
                return isMechMicrophoneSlot(picked.entry.slot.key) &&
                  picked.brother.id === brother.id;
              }))) return false;
-        if (softLevel === 0 &&
+        if (!isMechPrayerSlot(slot.key) && softLevel === 0 &&
             (fixedDisplayed.some(function (shown) {
-               return shown.brotherId === brother.id;
+               return shown.brotherId === brother.id &&
+                 !isMechPrayerSlot(shown.slotKey);
              }) ||
              chosenList.some(function (picked) {
-               return picked.brother.id === brother.id;
+               return picked.brother.id === brother.id &&
+                 !isMechPrayerSlot(picked.entry.slot.key);
              }))) return false;
-        if (softLevel === 1 &&
+        if (!isMechPrayerSlot(slot.key) && softLevel === 1 &&
             (fixedDisplayed.some(function (shown) {
                return shown.dayKey === day.key &&
-                 shown.brotherId === brother.id;
+                 shown.brotherId === brother.id &&
+                 !isMechPrayerSlot(shown.slotKey);
              }) ||
              chosenList.some(function (picked) {
                return picked.entry.day.key === day.key &&
-                 picked.brother.id === brother.id;
+                 picked.brother.id === brother.id &&
+                 !isMechPrayerSlot(picked.entry.slot.key);
              }))) return false;
         return true;
       }).sort(function (a, b) {
         function chosenFunctionCount(id) {
           return chosenList.filter(function (picked) {
             return picked.brother.id === id &&
-              picked.entry.slot.label === slot.label;
+              (isMechPrayerSlot(picked.entry.slot.key)
+                ? isMechPrayerSlot(slot.key)
+                : picked.entry.slot.label === slot.label);
           }).length;
         }
         function chosenTotalCount(id) {
@@ -2975,10 +2984,12 @@ function mechanicalDisplayNames(weeks, events) {
             return picked.brother.id === id;
           }).length;
         }
+        var functionLabel = isMechPrayerSlot(slot.key)
+          ? "Oração" : slot.label;
         var functionDiff =
-          (functionCount[a.id + ":" + slot.label] || 0) +
+          (functionCount[a.id + ":" + functionLabel] || 0) +
             chosenFunctionCount(a.id) -
-          ((functionCount[b.id + ":" + slot.label] || 0) +
+          ((functionCount[b.id + ":" + functionLabel] || 0) +
             chosenFunctionCount(b.id));
         if (functionDiff !== 0) return functionDiff;
         var totalDiff = (totalCount[a.id] || 0) + chosenTotalCount(a.id) -
@@ -3170,8 +3181,10 @@ function mechPickerCandidates(week, day, slot, monthWeeksList, weeks,
     });
   }
   var alreadyInWeek = {};
-  mechDaysForWeek(week).forEach(function (d) {
+  if (!isMechPrayerSlot(slot.key))
+    mechDaysForWeek(week).forEach(function (d) {
     d.slots.forEach(function (s) {
+      if (isMechPrayerSlot(s.key)) return;
       if (d.key === day.key && s.key === slot.key) return;
       var shown = display[mechKey(week.id, d.key, s.key)];
       if (shown) alreadyInWeek[shown.brotherId] = true;
@@ -3183,7 +3196,8 @@ function mechPickerCandidates(week, day, slot, monthWeeksList, weeks,
     monthWeeksList.forEach(function (w) {
       mechDaysForWeek(w).forEach(function (d) {
         d.slots.forEach(function (s) {
-          if (s.label !== slot.label) return;
+          if (isMechPrayerSlot(slot.key)
+              ? !isMechPrayerSlot(s.key) : s.label !== slot.label) return;
           if (w.id === week.id && d.key === day.key &&
               s.key === slot.key) return;
           var shown = display[mechKey(w.id, d.key, s.key)];
@@ -3252,7 +3266,7 @@ function mechPickerCandidates(week, day, slot, monthWeeksList, weeks,
       sequenceIndex: isSentinela
         ? sentinelaSequenceIndex(brother.name) : null,
       selected: !!current && current.brotherId === brother.id,
-      alreadyInWeek: (!current ||
+      alreadyInWeek: !isMechPrayerSlot(slot.key) && (!current ||
         current.brotherId !== brother.id) &&
         !!(alreadyInWeek[brother.id] || inMeeting[brother.id]),
       weekWhere: weekUsageWhere(week, brother.id,
@@ -3297,19 +3311,23 @@ function renderMechRules() {
     "Privilégios. Quem não pode pela aptidão, nem aparece na " +
     "lista; quem já tem parte nesta semana aparece no fim, " +
     "marcado já nesta semana.</li>" +
-    "<li><strong>Verde e vermelho na lista:</strong> verde é quem " +
+    "<li><strong>Verde, vermelho e azul na lista:</strong> verde é quem " +
     "ainda não fez aquela função neste mês. Vermelho é quem já fez " +
-    "e fica no topo, só como aviso. Prefira quem está em verde. No " +
+    "e fica no topo, só como aviso. Azul é quem já está nesta " +
+    "semana, aqui ou em Nossa Vida e Ministério Cristão — marcado " +
+    "já nesta semana, nunca em verde. Prefira quem está em verde. No " +
     "Leitor de A Sentinela, o verde e o vermelho são do rodízio " +
     "inteiro, de um mês para o outro, seguindo a sequência " +
     "guardada.</li>" +
     "<li><strong>Já nesta semana:</strong> quem ainda não foi " +
     "usado na semana — nem em Nossa Vida e Ministério Cristão nem " +
     "aqui — vem primeiro na lista; quem já está nela vem no fim, " +
-    "marcado <strong>já nesta semana</strong>, e escolher essa " +
+    "em azul, marcado <strong>já nesta semana</strong>, e escolher essa " +
     "pessoa pede <strong>Sim</strong> ou <strong>Não</strong>, " +
     "dizendo onde ela já está. Repetir é bem raro, sem " +
-    "proibir.</li>" +
+    "proibir. Oração nunca conflita, dos dois lados: quem só fez " +
+    "oração não é marcado, e na lista da oração quem já tem parte " +
+    "também não. O rodízio da oração conta inicial e final juntas.</li>" +
     "<li><strong>Nome em vermelho na escala:</strong> tem algum " +
     "conflito. Toque na função para ver o motivo. Troque o nome ou " +
     "deixe em branco. Nada é apagado sozinho.</li>" +
@@ -3678,9 +3696,11 @@ function renderMechPicker(weeks, monthWeeksList, display, warnings,
       "oração pode fazer outra função nesta reunião. Quem ainda " +
       "não foi usado nesta semana — nem em Nossa Vida e " +
       "Ministério Cristão nem aqui — vem primeiro; quem já está " +
-      "nela vem no fim, marcado <b>já nesta semana</b>, e " +
-      "escolher essa pessoa pede confirmação dizendo onde ela " +
-      "já está.";
+      "nela vem no fim, em azul, marcado <b>já nesta semana</b> " +
+      "(nunca em verde), e escolher essa pessoa pede confirmação " +
+      "dizendo onde ela já está. Oração nunca conflita: quem só " +
+      "fez oração fica verde ou vermelho, sem marca, e na lista " +
+      "da oração quem já tem parte não é marcado.";
     if (isMechWeekendDay(day.key))
       html += ' <b class="event-red">Marcel Silvério não aparece ' +
         "nesta lista: ele não pode ser designado na reunião de " +
@@ -3809,12 +3829,12 @@ function renderMechPicker(weeks, monthWeeksList, display, warnings,
                 ? " Ele ainda não fez esta função neste rodízio."
                 : " Ele ainda não fez esta função neste mês.")) +
           '"><span><span class="pname ' +
-          (candidate.selected ? "c-blue"
+          (candidate.selected || candidate.alreadyInWeek ? "c-blue"
             : candidate.alreadyDid ? "c-red" : "c-green") + '">' +
           esc(brother.name) + "</span>" +
           (privs ? '<span class="ppriv">' + esc(privs) + "</span>"
             : "") + '</span><span class="badge ' +
-          (candidate.selected ? "blue"
+          (candidate.selected || candidate.alreadyInWeek ? "blue"
             : candidate.alreadyDid ? "red" : "green") + '">' +
           (candidate.selected ? "Nesta função"
             : candidate.alreadyInWeek ? "Já nesta semana"
@@ -3911,6 +3931,12 @@ function wireMecanica() {
           if (w.id === mech.picker.weekId) week = w;
         });
         if (!week) return;
+        var displayCurrent = mechanicalDisplayNames(weeks, events)[
+          mechKey(week.id, mech.picker.day, mech.picker.slotKey)];
+        if (displayCurrent && displayCurrent.brotherId === brotherId) {
+          mech.picker = null; mech.error = "";
+          mech.pendingRepeat = null; render(); return;
+        }
         var confirmed = mech.pendingRepeat &&
           mech.pendingRepeat.brotherId === brotherId &&
           mech.pendingRepeat.confirmed;
@@ -3990,14 +4016,16 @@ function renderRules() {
     "todos tiverem sido designados, zera tudo, todos voltam a ficar verdes e " +
     "o rodízio recomeça. A cor é só um aviso: se precisar, dá para escolher " +
     "em vermelho.</li>" +
-    '<li><strong>Azul nesta reunião:</strong> quem já foi escolhido em alguma ' +
-    'parte da reunião que está sendo preparada aparece em <span class="c-blue">' +
-    "azul</span>, para não clicar de novo sem perceber. O azul vale só para " +
-    "aquela reunião: nas outras ele zera.</li>" +
+    '<li><strong>Azul nesta reunião e nesta semana:</strong> quem já foi ' +
+    'escolhido em alguma parte da reunião que está sendo preparada, ou já ' +
+    'está nesta semana aqui ou na Designação Mecânica, aparece em ' +
+    '<span class="c-blue">azul</span>, para não clicar de novo sem ' +
+    "perceber — quem está marcado já nesta semana nunca aparece em " +
+    "verde.</li>" +
     "<li><strong>Já nesta semana:</strong> nas duas designações, quem " +
     "ainda não foi usado na semana vem primeiro na lista; quem já " +
     "está nela — aqui ou na Designação Mecânica, parte ou ajudante " +
-    "— vem no fim, marcado <strong>já nesta semana</strong>. " +
+    "— vem no fim, em azul, marcado <strong>já nesta semana</strong>. " +
     "Escolher essa pessoa pede <strong>Sim</strong> ou " +
     "<strong>Não</strong>, dizendo onde ela já está. Repetir na " +
     "mesma semana é para ser bem raro, sem proibir.</li>" +
@@ -4031,8 +4059,10 @@ function renderRules() {
     "em outra parte da mesma folha, aparece a pergunta com <strong>Sim</strong> " +
     "e <strong>Não</strong>. Sim preenche; Não volta para escolher outro nome.</li>" +
     "<li><strong>Oração com outra parte:</strong> quem está na Oração inicial " +
-    "ou final pode aparecer em outra parte da folha sem a pergunta, e quem já " +
-    "está numa parte pode ser designado para a oração sem a pergunta.</li>" +
+    "ou final pode aparecer em outra parte da folha sem a pergunta e sem " +
+    "marca, e quem já está numa parte pode ser designado para a oração sem " +
+    "a pergunta e sem marca. Só quem já está na outra oração aparece " +
+    "marcado, porque o mesmo irmão não faz as duas.</li>" +
     "<li><strong>As duas orações se batem:</strong> o mesmo irmão não pode " +
     "ficar na Oração inicial e na Oração final da mesma reunião. Ao tentar, " +
     "aparece “Este irmão não pode ser” e não deixa preencher. Aqui não tem " +
@@ -4700,8 +4730,7 @@ function autoDesignateMonth(monthKey, onlyEmpty) {
     var mechUsage = {};
     mechDaysForWeek(week).forEach(function (day) {
       day.slots.forEach(function (slot) {
-        if (!isMechWeekendDay(day.key) &&
-            isMechPrayerSlot(slot.key)) return;
+        if (isMechPrayerSlot(slot.key)) return;
         var shown = display[mechKey(week.id, day.key, slot.key)];
         if (shown) mechUsage[shown.brotherId] = true;
       });
@@ -4713,6 +4742,7 @@ function autoDesignateMonth(monthKey, onlyEmpty) {
     var presidentId = null;
     if (onlyEmpty) {
       week.parts.forEach(function (part) {
+        if (part.eligibility === "oracao") return;
         ROOMS.forEach(function (r) {
           var names = roomNames(part, r.key);
           if (names.slot1Id != null) usedWeek[names.slot1Id] = true;
@@ -4766,7 +4796,7 @@ function autoDesignateMonth(monthKey, onlyEmpty) {
         if (!chosen) { blank++; return; }
         setRoomName(part, "salao-principal", slot, chosen.id);
         if (part.partKey === "presidente") presidentId = chosen.id;
-        usedWeek[chosen.id] = true;
+        if (part.eligibility !== "oracao") usedWeek[chosen.id] = true;
         addHistory(chosen.id, fn, 2);
         filled++;
       });
@@ -5199,12 +5229,21 @@ function renderPicker(week, part) {
                 ? "Nenhum irmão pode fazer esta parte ainda. Tique a etiqueta “" + aptitudeLabel(part.eligibility) + "” em azul num irmão, no Cadastro de Privilégios."
                 : "Ninguém cadastrado pode fazer esta parte ainda. Tique a etiqueta “" + aptitudeLabel(part.eligibility) + "” em azul no Cadastro de Privilégios.";
   var inMeeting = inMeetingIds(week);
-  var usageWeek = weekUsage(week, { kind: "nvmc", partId: part.id,
-    slot: open.slot, room: open.room });
+  var isPrayerPart = part.eligibility === "oracao";
+  var usageWeek = isPrayerPart ? {} : weekUsage(week,
+    { kind: "nvmc", partId: part.id, slot: open.slot, room: open.room });
+  var otherPrayerId = null;
+  if (isPrayerPart) week.parts.forEach(function (p) {
+    if (p.partKey === (part.partKey === "oracao-inicial"
+        ? "oracao-final" : "oracao-inicial"))
+      otherPrayerId = p.brotherId;
+  });
+  function markedEnd(id) {
+    if (entry.brotherId === id) return 0;
+    return (usageWeek[id] || id === otherPrayerId) ? 1 : 0;
+  }
   shown = shown.slice().sort(function (a, b) {
-    var au = usageWeek[a.brother.id] ? 1 : 0;
-    var bu = usageWeek[b.brother.id] ? 1 : 0;
-    return au - bu;
+    return markedEnd(a.brother.id) - markedEnd(b.brother.id);
   });
   var html = '<div class="picker no-print"><p><b>' +
     esc((partHasRoom(part) ? roomLabel(open.room) +
@@ -5236,27 +5275,38 @@ function renderPicker(week, part) {
       'prioridade. <span class="c-green">Verde</span>, depois: ainda não foi ' +
       "designado, e é a prioridade na sequência alfabética. Quando todos " +
       "ficarem vermelhos, o rodízio zera e todos voltam a ficar verdes. " +
-      '<span class="c-blue">Azul</span>: já foi escolhido nesta reunião. ' +
-      "Quem ainda não foi usado nesta semana — nem aqui nem na " +
-      "Designação Mecânica — vem primeiro; quem já está nela vem no " +
-      "fim, marcado <b>já nesta semana</b>, e escolher essa pessoa " +
-      "pede confirmação dizendo onde ela já está.</p>" +
+      '<span class="c-blue">Azul</span>: já foi escolhido nesta ' +
+      "reunião ou já está nesta semana, aqui ou na Designação " +
+      "Mecânica — quem está marcado <b>já nesta semana</b> aparece " +
+      "em azul, nunca em verde. Quem ainda não foi usado nesta " +
+      "semana vem primeiro; quem já está nela vem no fim, e " +
+      "escolher essa pessoa pede confirmação dizendo onde ela já " +
+      "está. Oração nunca conflita: quem só fez oração fica " +
+      "verde ou vermelho, sem marca, e na lista da oração quem " +
+      "já tem parte não é marcado — só quem já está na outra " +
+      "oração, que não pode fazer as duas.</p>" +
       '<div class="picknames">';
     shown.forEach(function (e) {
-      var inM = !!inMeeting[e.brother.id];
-      var jaSemana = !!usageWeek[e.brother.id];
       var selected = entry.brotherId === e.brother.id;
-      var cls = selected ? "selected" : inM ? "blue" : e.alreadyUsed ? "red" : "green";
+      var inM = !isPrayerPart && !selected && !!inMeeting[e.brother.id];
+      var jaSemana = !selected && !!usageWeek[e.brother.id];
+      var outraOracao = !selected && e.brother.id === otherPrayerId;
+      var cls = selected ? "selected"
+        : (inM || jaSemana || outraOracao) ? "blue"
+        : e.alreadyUsed ? "red" : "green";
       html += '<button type="button" class="pickname ' + cls + '" data-pick="' +
         esc(e.brother.id) + '" aria-pressed="' + selected + '" aria-label="Escolher ' +
         esc(e.brother.name) + " para " + esc(partAssignmentLabel(part, open.slot, open.room)) +
-        (jaSemana
+        (outraOracao
+          ? ". Já está na outra oração desta reunião e não pode fazer as duas."
+          : jaSemana
           ? ". Já nesta semana: " + usageWeek[e.brother.id].join("; ") + "."
           : inM ? ". Já foi escolhido nesta reunião."
           : e.alreadyUsed ? ". Já foi designado nesta parte neste rodízio."
           : ". Ainda não foi designado neste rodízio.") + '">' +
         esc(e.brother.name) +
-        (jaSemana ? " — já nesta semana" : "") + "</button>";
+        (outraOracao ? " — já está na outra oração"
+          : jaSemana ? " — já nesta semana" : "") + "</button>";
     });
     html += "</div>";
   } else {
@@ -5290,6 +5340,12 @@ function handleChoose(partId, brotherId, slot, room) {
   if (!week) return;
   if (brotherId == null) { assignName(partId, null, slot, room); return; }
   var target = partById(week, partId);
+  var currentEntry = target ? roomNames(target, room) : null;
+  var currentId = currentEntry
+    ? (slot === 2 ? currentEntry.slot2Id : currentEntry.slot1Id) : null;
+  if (currentId === brotherId) {
+    ui.nvmc.openSlot = null; ui.nvmc.error = ""; render(); return;
+  }
   /* As duas orações se batem: sem Sim para passar por cima. */
   if (target && (target.partKey === "oracao-inicial" ||
       target.partKey === "oracao-final") && target.brotherId !== brotherId) {
