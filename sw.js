@@ -1,4 +1,4 @@
-var CACHE = "portal-designacoes-v24";
+var CACHE = "portal-designacoes-v25";
 /* Sem internet depois de aberto/instalado (Camargo, 26/12/2026):
    guarda o aplicativo inteiro na instalação e abre dele quando a
    rede falha. Os dados e o que foi mexido sem subir ficam no
