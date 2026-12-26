@@ -636,7 +636,8 @@ var ui = {
     form: null, error: "", confirmDeleteId: null },
   mech: { monthKey: null, picker: null, showRules: false, error: "",
     pendingRepeat: null, confirmFillMonth: null,
-    confirmRedoMonth: null, notice: "" }
+    confirmRedoMonth: null, confirmClearMonth: null,
+    confirmClearStep: null, notice: "" }
 };
 var installPrompt = null;
 var dataVersion = 0;
@@ -820,6 +821,13 @@ function ensureDataShape(d) {
   if (!Array.isArray(d.mechanicalAutoMonths))
     d.mechanicalAutoMonths = [];
   d.mechanicalAutoMonths = d.mechanicalAutoMonths.filter(
+    function (x) { return typeof x === "string"; });
+  /* Meses da mecânica limpos à mão (Camargo, 26/12/2026): mesmo
+     com a folha completa, a mecânica daquele mês fica vazia até
+     o botão Preencher mecânica do mês ser usado de novo. */
+  if (!Array.isArray(d.mechanicalClearedMonths))
+    d.mechanicalClearedMonths = [];
+  d.mechanicalClearedMonths = d.mechanicalClearedMonths.filter(
     function (x) { return typeof x === "string"; });
   d.weeks.forEach(function(w){
     if (!Array.isArray(w.parts)) w.parts=[];
@@ -2739,12 +2747,69 @@ function mechManualAutoMonth(monthKey) {
   return !!(data && monthKey >= "2027-02" &&
     data.mechanicalAutoMonths.indexOf(monthKey) >= 0);
 }
+function mechClearedMonth(monthKey) {
+  ensureDataShape(data);
+  return !!(data && monthKey >= "2027-02" &&
+    data.mechanicalClearedMonths.indexOf(monthKey) >= 0);
+}
 function isAutomaticMechWeek(week) {
   if (week.weekKey >= "2026-12-28" && week.weekKey <= "2027-01-25")
     return true;
   var monthKey = monthKeyOfWeek(week.weekKey);
+  if (mechClearedMonth(monthKey)) return false;
   return mechManualAutoMonth(monthKey) ||
     mechSheetMonthComplete(monthKey);
+}
+/* Quantos nomes estão na mecânica do mês (sem contar a palavra
+   do evento especial, que não é nome de irmão). */
+function mechMonthNameCount(monthKey) {
+  if (!data || !monthKey) return 0;
+  var events = allSpecialEvents();
+  var weeks = mechanicalWeeks(events);
+  var display = mechanicalDisplayNames(weeks, events);
+  var count = 0;
+  weeks.forEach(function (week) {
+    if (monthKeyOfWeek(week.weekKey) !== monthKey) return;
+    mechDaysForWeek(week).forEach(function (day) {
+      if (mechanicalEventLabel(events, week.weekKey, day.key))
+        return;
+      day.slots.forEach(function (slot) {
+        if (display[mechKey(week.id, day.key, slot.key)]) count++;
+      });
+    });
+  });
+  return count;
+}
+/* Limpar a mecânica do mês por inteiro (Camargo, 26/12/2026):
+   apaga os nomes escolhidos à mão daquele mês e tira o mês do
+   preenchimento automático. Com keepCleared, o mês fica vazio
+   mesmo com a folha completa, até preencher de novo à mão; sem
+   keepCleared (limpeza junto da folha), quando a folha ficar
+   completa de novo a mecânica volta a se preencher sozinha.
+   Janeiro de 2027 nunca é tocado. Devolve quantos nomes havia. */
+function clearMechanicalMonth(monthKey, keepCleared) {
+  if (!data || !monthKey || monthKey < "2027-02") return 0;
+  ensureDataShape(data);
+  var count = mechMonthNameCount(monthKey);
+  var monthWeekIds = {};
+  mechanicalWeeks(allSpecialEvents()).forEach(function (week) {
+    if (monthKeyOfWeek(week.weekKey) === monthKey)
+      monthWeekIds[week.id] = true;
+  });
+  data.mechanical = data.mechanical.filter(function (a) {
+    return !monthWeekIds[a.weekId];
+  });
+  data.mechanicalAutoMonths = data.mechanicalAutoMonths.filter(
+    function (k) { return k !== monthKey; });
+  if (keepCleared &&
+      data.mechanicalClearedMonths.indexOf(monthKey) < 0)
+    data.mechanicalClearedMonths.push(monthKey);
+  if (!keepCleared)
+    data.mechanicalClearedMonths =
+      data.mechanicalClearedMonths.filter(function (k) {
+        return k !== monthKey;
+      });
+  return count;
 }
 function sentinelaSequenceIndex(name) {
   var n = normalizeName(name).replace(/[^a-z\s]/g, " ")
@@ -3427,7 +3492,13 @@ function renderMechRules() {
     "mecânica do mês</strong> preenche os lugares vazios e " +
     "<strong>Refazer mecânica do mês</strong> refaz o mês, os dois " +
     "com confirmação. Nome escolhido à mão continua guardado e " +
-    "pode ser trocado depois. Janeiro de 2027 não é tocado.</li>" +
+    "pode ser trocado depois. O botão discreto vermelho " +
+    "<strong>Limpar mecânica do mês</strong> apaga todos os nomes " +
+    "da mecânica daquele mês, com confirmação duas vezes, e ela " +
+    "fica vazia até preencher de novo. Limpar o mês inteiro na " +
+    "folha de Nossa Vida e Ministério Cristão também limpa a " +
+    "mecânica daquele mês junto, por inteiro. Janeiro de 2027 " +
+    "não é tocado.</li>" +
     "<li><strong>Rodízio completo — regra nível 10:</strong> em " +
     "cada função, todos os irmãos que podem fazer aquela função " +
     "trabalham antes de alguém repetir. Vale para todas as funções " +
@@ -3587,6 +3658,7 @@ function renderMecanica() {
   if (canEdit() && selectedMonth.key >= "2027-02" &&
       monthWeeksList.length) {
     var mechMonthFilled = filledSlots >= totalSlots;
+    var mechNameCount = mechMonthNameCount(selectedMonth.key);
     html += '<p class="no-print rowflex" style="margin:.6rem 0 0">' +
       (mechMonthFilled
         ? '<button type="button" class="btn tiny" ' +
@@ -3599,7 +3671,40 @@ function renderMecanica() {
           "do mês de " + esc(selectedMonth.label) +
           ': pede confirmação e preenche os lugares vazios ' +
           'conforme as regras">Preencher mecânica do mês</button>') +
+      (mechNameCount > 0
+        ? '<button type="button" class="btn tiny danger" ' +
+          'id="mech-clear-month-btn" aria-label="Limpar mecânica ' +
+          "do mês de " + esc(selectedMonth.label) +
+          ': apaga todos os nomes da mecânica deste mês, com ' +
+          'confirmação duas vezes e sem volta">Limpar mecânica ' +
+          "do mês</button>"
+        : "") +
       "</p>";
+    if (mech.confirmClearMonth === selectedMonth.key &&
+        mech.confirmClearStep !== "limpar2")
+      html += '<div class="panel mt" role="alertdialog" ' +
+        'aria-label="Confirmar limpar mecânica do mês">' +
+        "<p><b>Limpar a mecânica de " + esc(selectedMonth.label) +
+        "?</b> Isso apaga <b>todos os " + mechNameCount +
+        " nomes</b> da Designação Mecânica deste mês. A folha de " +
+        "Nossa Vida e Ministério Cristão não é apagada.</p>" +
+        '<div class="rowflex"><button type="button" ' +
+        'class="btn danger" id="mech-clear-month-next">Sim, ' +
+        'limpar a mecânica do mês</button><button type="button" ' +
+        'class="btn" id="mech-clear-month-no">Não, manter' +
+        "</button></div></div>";
+    if (mech.confirmClearMonth === selectedMonth.key &&
+        mech.confirmClearStep === "limpar2")
+      html += '<div class="panel mt" role="alertdialog" ' +
+        'aria-label="Confirmar limpar mecânica do mês">' +
+        "<p><b>Tem certeza mesmo?</b> Limpar a mecânica de <b>" +
+        esc(selectedMonth.label) + "</b> apaga os <b>" +
+        mechNameCount + " nomes</b> dela e ela fica vazia até " +
+        "preencher de novo. <b>Não tem volta</b> pelo aplicativo." +
+        '</p><div class="rowflex"><button type="button" ' +
+        'class="btn danger" id="mech-clear-month-yes">Sim, ' +
+        'limpar tudo</button><button type="button" class="btn" ' +
+        'id="mech-clear-month-no">Não, manter</button></div></div>';
     if (mech.confirmFillMonth === selectedMonth.key)
       html += '<div class="panel mt" role="alertdialog" ' +
         'aria-label="Confirmar preencher mecânica do mês">' +
@@ -3955,6 +4060,7 @@ function wireMecanica() {
         mech.monthKey = btn.getAttribute("data-mech-month");
         mech.picker = null; mech.error = ""; mech.pendingRepeat = null;
         mech.confirmFillMonth = null; mech.confirmRedoMonth = null;
+        mech.confirmClearMonth = null; mech.confirmClearStep = null;
         mech.notice = "";
         render();
       };
@@ -3973,12 +4079,14 @@ function wireMecanica() {
   var fillMonthBtn = $("#mech-fill-month-btn");
   if (fillMonthBtn) fillMonthBtn.onclick = function () {
     mech.confirmFillMonth = mech.monthKey;
-    mech.confirmRedoMonth = null; mech.notice = ""; render();
+    mech.confirmRedoMonth = null; mech.confirmClearMonth = null;
+    mech.confirmClearStep = null; mech.notice = ""; render();
   };
   var redoMonthBtn = $("#mech-redo-month-btn");
   if (redoMonthBtn) redoMonthBtn.onclick = function () {
     mech.confirmRedoMonth = mech.monthKey;
-    mech.confirmFillMonth = null; mech.notice = ""; render();
+    mech.confirmFillMonth = null; mech.confirmClearMonth = null;
+    mech.confirmClearStep = null; mech.notice = ""; render();
   };
   var fillMonthNo = $("#mech-fill-month-no");
   if (fillMonthNo) fillMonthNo.onclick = function () {
@@ -3992,6 +4100,10 @@ function wireMecanica() {
   if (fillMonthYes) fillMonthYes.onclick = function () {
     if (!canEdit() || !data || mech.monthKey < "2027-02") return;
     ensureDataShape(data);
+    data.mechanicalClearedMonths =
+      data.mechanicalClearedMonths.filter(function (k) {
+        return k !== mech.monthKey;
+      });
     if (data.mechanicalAutoMonths.indexOf(mech.monthKey) < 0)
       data.mechanicalAutoMonths.push(mech.monthKey);
     mech.confirmFillMonth = null;
@@ -4012,12 +4124,44 @@ function wireMecanica() {
     data.mechanical = data.mechanical.filter(function (a) {
       return !monthWeekIds[a.weekId];
     });
+    data.mechanicalClearedMonths =
+      data.mechanicalClearedMonths.filter(function (k) {
+        return k !== mech.monthKey;
+      });
     if (data.mechanicalAutoMonths.indexOf(mech.monthKey) < 0)
       data.mechanicalAutoMonths.push(mech.monthKey);
     mech.confirmRedoMonth = null; mech.picker = null;
     mech.pendingRepeat = null;
     mech.notice = "Mecânica de " + meetingMonth(mech.monthKey).label +
       " refeita conforme as regras.";
+    mutateAndSave();
+  };
+  var clearMechMonthBtn = $("#mech-clear-month-btn");
+  if (clearMechMonthBtn) clearMechMonthBtn.onclick = function () {
+    mech.confirmClearMonth = mech.monthKey;
+    mech.confirmClearStep = "limpar1";
+    mech.confirmFillMonth = null; mech.confirmRedoMonth = null;
+    mech.notice = ""; render();
+  };
+  var clearMechMonthNext = $("#mech-clear-month-next");
+  if (clearMechMonthNext) clearMechMonthNext.onclick = function () {
+    mech.confirmClearStep = "limpar2"; render();
+  };
+  var clearMechMonthNo = $("#mech-clear-month-no");
+  if (clearMechMonthNo) clearMechMonthNo.onclick = function () {
+    mech.confirmClearMonth = null; mech.confirmClearStep = null;
+    render();
+  };
+  var clearMechMonthYes = $("#mech-clear-month-yes");
+  if (clearMechMonthYes) clearMechMonthYes.onclick = function () {
+    if (!canEdit() || !data || mech.monthKey < "2027-02") return;
+    var cleared = clearMechanicalMonth(mech.monthKey, true);
+    mech.confirmClearMonth = null; mech.confirmClearStep = null;
+    mech.picker = null; mech.pendingRepeat = null;
+    mech.notice = "Mecânica de " +
+      meetingMonth(mech.monthKey).label + " limpa: " + cleared +
+      " nome(s) apagado(s). Ela fica vazia até preencher de novo " +
+      "pelo botão Preencher mecânica do mês.";
     mutateAndSave();
   };
   if (!canEdit()) return;
@@ -4309,7 +4453,11 @@ function renderRules() {
     "<strong>confirmação duas vezes</strong> dizendo quantos nomes serão " +
     "apagados e que <strong>não tem volta</strong>. Não apaga o Cadastro " +
     "nem os outros meses; depois de limpar, o mês volta a mostrar o " +
-    "botão grande <strong>Designação automática</strong>.</li>" +
+    "botão grande <strong>Designação automática</strong>. Limpar o mês " +
+    "também limpa a <strong>Designação Mecânica daquele mês junto, por " +
+    "inteiro</strong> — a confirmação diz quantos nomes são da folha e " +
+    "quantos são da mecânica. Janeiro de 2027 não é tocado na mecânica." +
+    "</li>" +
     "<li><strong>Baixar todas as reuniões do mês:</strong> ao abrir o " +
     "mês, antes das reuniões semanais, há um botão discreto com esse " +
     "nome. Ele baixa um <strong>PDF único</strong>, com uma " +
@@ -4825,14 +4973,20 @@ function clearMonth(monthKey) {
   var weeks = monthWeeks(monthKey);
   if (!weeks.length) return;
   var count = monthNameCount(weeks);
+  /* Limpar a folha limpa a mecânica do mês junto, por inteiro
+     (Camargo, 26/12/2026), não só as orações espelhadas.
+     Janeiro de 2027 fica intacto na mecânica. */
+  var mechCount = monthKey >= "2027-02"
+    ? clearMechanicalMonth(monthKey, false) : 0;
   weeks.forEach(clearWeek);
   ui.nvmc.confirmClearMonth = null;
   ui.nvmc.confirmClearMonthStep = null;
   ui.nvmc.openSlot = null;
   var month = meetingMonth(monthKey);
   ui.nvmc.autoNotice = (month ? month.label : "Mês") +
-    " limpo: " + count + " nome(s) apagado(s). O mês voltou a " +
-    "ficar vazio, pronto para designar de novo.";
+    " limpo: " + count + " nome(s) da folha e " + mechCount +
+    " nome(s) da mecânica apagado(s). O mês voltou a ficar " +
+    "vazio, pronto para designar de novo.";
   mutateAndSave();
 }
 function autoDesignateMonth(monthKey, onlyEmpty) {
@@ -5122,8 +5276,9 @@ function renderNvmc() {
         ? '<button type="button" class="btn tiny" ' +
           'data-clear-month="' + esc(month.key) + '" aria-label="' +
           "Limpar o mês inteiro de " + esc(month.label) +
-          ": apaga todos os nomes designados só deste mês, com " +
-          'confirmação duas vezes e sem volta">' +
+          ": apaga todos os nomes designados só deste mês e os " +
+          "da Designação Mecânica dele junto, com confirmação " +
+          'duas vezes e sem volta">' +
           "Limpar o mês inteiro</button>"
         : "") +
       "</p>";
@@ -5990,6 +6145,8 @@ function renderModals() {
     var clearMonthInfo = meetingMonth(nvmc.confirmClearMonth);
     var clearCount = monthNameCount(
       monthWeeks(nvmc.confirmClearMonth));
+    var clearMechCount = nvmc.confirmClearMonth >= "2027-02"
+      ? mechMonthNameCount(nvmc.confirmClearMonth) : 0;
     var clearStep = nvmc.confirmClearMonthStep || "limpar1";
     html += '<div class="modal-back" data-modal-back="clearmonth">' +
       '<div class="modal" role="alertdialog" aria-modal="true" ' +
@@ -5999,7 +6156,9 @@ function renderModals() {
         esc(clearMonthInfo.label) + " inteiro?</h2>" +
         "<p>Isso apaga <b>todos os " + clearCount +
         " nomes designados</b> de <b>" + esc(clearMonthInfo.label) +
-        "</b>, em todas as reuniões do mês. Os outros meses e o " +
+        "</b>, em todas as reuniões do mês, e também <b>todos os " +
+        clearMechCount + " nomes da Designação Mecânica</b> " +
+        "daquele mês, por inteiro. Os outros meses e o " +
         "Cadastro de Privilégios não são apagados.</p>" +
         '<div class="rowflex"><button type="button" ' +
         'class="btn danger" id="clear-month-next">' +
@@ -6010,7 +6169,8 @@ function renderModals() {
       html += '<h2 id="limpar-mes-titulo">Tem certeza mesmo?</h2>' +
         "<p>Limpar <b>" + esc(clearMonthInfo.label) +
         "</b> apaga os <b>" + clearCount +
-        " nomes</b> designados deste mês. <b>Não tem volta</b> " +
+        " nomes</b> da folha e os <b>" + clearMechCount +
+        " nomes</b> da mecânica deste mês. <b>Não tem volta</b> " +
         "pelo aplicativo. Tem certeza mesmo?</p>" +
         '<div class="rowflex"><button type="button" ' +
         'class="btn danger" id="clear-month-yes">' +
