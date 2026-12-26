@@ -615,7 +615,7 @@ var ui = {
     showPrint: false, showS89: false, monthPreview: null,
     showManual: false, manualNotice: "", manual: null,
     showYearCount: false, yearCountYear: null,
-    confirmAutoMonth: null, autoNotice: "",
+    confirmAutoMonth: null, confirmAutoStep: null, autoNotice: "",
     confirmDeleteYear: null },
   cal: { year: 2027, month: null, formOpen: false, editingId: null,
     form: null, error: "", confirmDeleteId: null },
@@ -3985,8 +3985,13 @@ function renderRules() {
     "a etiqueta em azul/vermelha e o S-38-T, em rodízio para " +
     "fechar o ano com todos trabalhando mais ou menos igual. É " +
     "<strong>rascunho editável</strong>: trocar ou limpar qualquer " +
-    "nome depois, como hoje. Mês já designado só refaz após " +
-    "pergunta.</li>" +
+    "nome depois, como hoje. Mês sem designação mostra o botão " +
+    "grande, que pergunta <strong>você tem certeza que quer " +
+    "designar automático? Sim ou Não</strong>. Mês já designado " +
+    "não mostra o botão grande: fica só o botão discreto " +
+    "<strong>Refazer designação automática</strong> no fim da " +
+    "fileira, com confirmação duas vezes, e a opção de " +
+    "preencher só os campinhos vazios sem apagar nomes.</li>" +
     "<li><strong>Contagem do ano:</strong> botão manual que mostra " +
     "quantas vezes cada irmão e cada irmã trabalharam no ano, por " +
     "função, juntando as duas designações, ajudante contando " +
@@ -4590,12 +4595,15 @@ function deleteYearDesignations(year) {
    semana (aqui e na mecânica) e procura fechar o ano com todos
    trabalhando mais ou menos igual. É rascunho totalmente
    editável: trocar ou limpar qualquer nome depois, como hoje.
-   Mês já designado só refaz após pergunta. Janeiro real do irmão
-   Adriano não é tocado sem essa pergunta. */
+   Mês sem designação: botão grande com pergunta Sim/Não.
+   Mês já designado: sem botão grande, só refazer discreto
+   no fim da fileira, confirmação duas vezes e opção de
+   preencher só os vazios. Janeiro real do irmão Adriano não
+   é tocado sem essas confirmações. */
 function monthHasNames(weeks) {
   return weeks.some(function (w) { return sheetCounts(w).filled > 0; });
 }
-function autoDesignateMonth(monthKey) {
+function autoDesignateMonth(monthKey, onlyEmpty) {
   if (!canEditNvmc() || !data) return;
   var weeks = monthWeeks(monthKey);
   if (!weeks.length) return;
@@ -4640,15 +4648,30 @@ function autoDesignateMonth(monthKey) {
       });
     });
   });
-  /* Limpa só os nomes do mês aberto, mantendo folhas e botãozinhos. */
-  weeks.forEach(function (week) {
-    week.parts.forEach(function (part) {
-      part.brotherId = null; part.brother2Id = null;
-      part.brotherBId = null; part.brotherB2Id = null;
-      part.brotherCId = null; part.brotherC2Id = null;
+  if (!onlyEmpty) {
+    /* Limpa só os nomes do mês aberto, mantendo folhas e botãozinhos. */
+    weeks.forEach(function (week) {
+      week.parts.forEach(function (part) {
+        part.brotherId = null; part.brother2Id = null;
+        part.brotherBId = null; part.brotherB2Id = null;
+        part.brotherCId = null; part.brotherC2Id = null;
+      });
     });
-  });
-  syncNames();
+    syncNames();
+  } else {
+    /* Preencher só os vazios: quem já está no mês conta no
+       histórico, para o rodízio não sobrecarregar ninguém. */
+    weeks.forEach(function (week) {
+      week.parts.forEach(function (part) {
+        ROOMS.forEach(function (r) {
+          var names = roomNames(part, r.key);
+          addHistory(names.slot1Id, part.eligibility, 2);
+          if (part.section === "faca")
+            addHistory(names.slot2Id, "ajudante", 2);
+        });
+      });
+    });
+  }
   var filled = 0, blank = 0;
   weeks.forEach(function (week) {
     var mechUsage = {};
@@ -4665,9 +4688,23 @@ function autoDesignateMonth(monthKey) {
       usedWeek[id] = true;
     });
     var presidentId = null;
+    if (onlyEmpty) {
+      week.parts.forEach(function (part) {
+        ROOMS.forEach(function (r) {
+          var names = roomNames(part, r.key);
+          if (names.slot1Id != null) usedWeek[names.slot1Id] = true;
+          if (names.slot2Id != null) usedWeek[names.slot2Id] = true;
+        });
+        if (part.partKey === "presidente" && part.brotherId != null)
+          presidentId = part.brotherId;
+      });
+    }
     week.parts.forEach(function (part) {
       var slots = part.section === "faca" ? [1, 2] : [1];
       slots.forEach(function (slot) {
+        if (onlyEmpty &&
+            (slot === 1 ? part.brotherId : part.brother2Id) != null)
+          return;
         var otherSex = null;
         if (part.section === "faca") {
           var otherId = slot === 1 ? part.brother2Id : part.brotherId;
@@ -4713,8 +4750,11 @@ function autoDesignateMonth(monthKey) {
     });
   });
   ui.nvmc.confirmAutoMonth = null;
+  ui.nvmc.confirmAutoStep = null;
   ui.nvmc.openSlot = null;
-  ui.nvmc.autoNotice = "Designação automática pronta: " + filled +
+  ui.nvmc.autoNotice = (onlyEmpty
+    ? "Campinhos vazios preenchidos: "
+    : "Designação automática pronta: ") + filled +
     " nomes colocados" + (blank
       ? ", " + blank + " campinho(s) em branco por falta de quem " +
         "pode fazer" : "") +
@@ -4790,8 +4830,9 @@ function renderNvmc() {
        certo antes de baixar (Camargo, 26/12/2026); dentro da
        visualização também há o botão de baixar. */
     var monthS89Count = s89MonthSlips(weeks).length;
+    var monthDesignated = monthHasNames(weeks);
     html += '<p class="no-print rowflex" style="margin:.75rem 0 0">' +
-      (canEditNvmc()
+      (canEditNvmc() && !monthDesignated
         ? '<button type="button" class="btn small primary" ' +
           'data-auto-month="' + esc(month.key) + '" aria-label="' +
           "Designação automática de " + esc(month.label) +
@@ -4836,7 +4877,16 @@ function renderNvmc() {
           "reuniões, para conferir antes de baixar") + '">' +
       "Visualizar todas as S-89-T do mês" +
       (monthS89Count > 0 ? " (" + monthS89Count + ")" : "") +
-      "</button></p>";
+      "</button>" +
+      (canEditNvmc() && monthDesignated
+        ? '<button type="button" class="btn tiny" ' +
+          'data-redo-auto-month="' + esc(month.key) + '" aria-label="' +
+          "Refazer designação automática de " + esc(month.label) +
+          ": mês já designado; pede confirmação duas vezes e " +
+          'oferece preencher só os campinhos vazios">' +
+          "Refazer designação automática</button>"
+        : "") +
+      "</p>";
     html += '<div class="meetings" role="group" aria-label="Reuniões de ' +
       esc(month.label) + '">';
     weeks.forEach(function (w, i) {
@@ -5283,13 +5333,20 @@ function wireNvmc() {
   Array.prototype.forEach.call(
     document.querySelectorAll("[data-auto-month]"), function (btn) {
       btn.onclick = function () {
-        var key = btn.getAttribute("data-auto-month");
         nvmc.autoNotice = "";
-        if (monthHasNames(monthWeeks(key))) {
-          nvmc.confirmAutoMonth = key; render();
-        } else {
-          autoDesignateMonth(key);
-        }
+        nvmc.confirmAutoMonth = btn.getAttribute("data-auto-month");
+        nvmc.confirmAutoStep = "novo";
+        render();
+      };
+    });
+  Array.prototype.forEach.call(
+    document.querySelectorAll("[data-redo-auto-month]"), function (btn) {
+      btn.onclick = function () {
+        nvmc.autoNotice = "";
+        nvmc.confirmAutoMonth =
+          btn.getAttribute("data-redo-auto-month");
+        nvmc.confirmAutoStep = "refazer1";
+        render();
       };
     });
   /* Semana manual: só quem pode editar. Digitar só guarda no
@@ -5655,19 +5712,47 @@ function renderModals() {
   html += renderYearCount();
   if (nvmc.confirmAutoMonth) {
     var autoMonth = meetingMonth(nvmc.confirmAutoMonth);
+    var autoStep = nvmc.confirmAutoStep || "novo";
     html += '<div class="modal-back" data-modal-back="automonth">' +
       '<div class="modal" role="alertdialog" aria-modal="true" ' +
-      'aria-labelledby="auto-titulo"><h2 id="auto-titulo">' +
-      "Refazer " + esc(autoMonth.label) + "?</h2>" +
-      "<p>Este mês já tem nomes designados. A designação " +
-      "automática vai <b>trocar os nomes deste mês</b> por um " +
-      "rascunho novo, olhando os meses anteriores. Depois dá " +
-      "para trocar ou limpar qualquer nome, como hoje. " +
-      "Deseja refazer?</p>" +
-      '<div class="rowflex"><button type="button" ' +
-      'class="btn primary" id="auto-yes">Sim, refazer</button>' +
-      '<button type="button" class="btn" id="auto-no">Não</button>' +
-      "</div></div></div>";
+      'aria-labelledby="auto-titulo">';
+    if (autoStep === "novo") {
+      html += '<h2 id="auto-titulo">Designação automática de ' +
+        esc(autoMonth.label) + "?</h2>" +
+        "<p>Você tem certeza que quer designar automático? " +
+        "O programa preenche o mês olhando os meses anteriores, " +
+        "em rodízio, como <b>rascunho editável</b>: depois dá " +
+        "para trocar ou limpar qualquer nome, como hoje.</p>" +
+        '<div class="rowflex"><button type="button" ' +
+        'class="btn primary" id="auto-yes">Sim</button>' +
+        '<button type="button" class="btn" id="auto-no">Não</button>' +
+        "</div>";
+    } else if (autoStep === "refazer1") {
+      html += '<h2 id="auto-titulo">Refazer ' +
+        esc(autoMonth.label) + "?</h2>" +
+        "<p>Este mês já está designado. Você pode " +
+        "<b>preencher só os campinhos vazios</b>, sem apagar " +
+        "nenhum nome, ou <b>refazer tudo</b>, trocando os nomes " +
+        "deste mês por um rascunho novo.</p>" +
+        '<div class="rowflex"><button type="button" ' +
+        'class="btn primary" id="auto-fill-empty">' +
+        "Preencher só os vazios</button>" +
+        '<button type="button" class="btn" id="auto-redo-all">' +
+        "Refazer tudo</button>" +
+        '<button type="button" class="btn" id="auto-no">Não</button>' +
+        "</div>";
+    } else {
+      html += '<h2 id="auto-titulo">Tem certeza mesmo?</h2>' +
+        "<p>Refazer <b>" + esc(autoMonth.label) + "</b> apaga " +
+        "os nomes já designados deste mês e coloca um rascunho " +
+        "novo. <b>Não tem volta</b> pelo aplicativo. " +
+        "Tem certeza mesmo?</p>" +
+        '<div class="rowflex"><button type="button" ' +
+        'class="btn danger" id="auto-yes">Sim, refazer tudo</button>' +
+        '<button type="button" class="btn" id="auto-no">Não</button>' +
+        "</div>";
+    }
+    html += "</div></div>";
   }
   if (nvmc.confirmDeleteYear) {
     html += '<div class="modal-back" data-modal-back="deleteyear">' +
@@ -5701,7 +5786,7 @@ function wireModals() {
         if (kind === "prayer") nvmc.prayerBlocked = null;
         if (kind === "clear") nvmc.confirmClearWeek = false;
         if (kind === "yearcount") nvmc.showYearCount = false;
-        if (kind === "automonth") nvmc.confirmAutoMonth = null;
+        if (kind === "automonth") { nvmc.confirmAutoMonth = null; nvmc.confirmAutoStep = null; }
         if (kind === "deleteyear") nvmc.confirmDeleteYear = null;
         render();
       });
@@ -5753,11 +5838,21 @@ function wireModals() {
   };
   var autoYes = $("#auto-yes");
   if (autoYes) autoYes.onclick = function () {
-    autoDesignateMonth(nvmc.confirmAutoMonth);
+    autoDesignateMonth(nvmc.confirmAutoMonth, false);
+  };
+  var autoFillEmpty = $("#auto-fill-empty");
+  if (autoFillEmpty) autoFillEmpty.onclick = function () {
+    autoDesignateMonth(nvmc.confirmAutoMonth, true);
+  };
+  var autoRedoAll = $("#auto-redo-all");
+  if (autoRedoAll) autoRedoAll.onclick = function () {
+    nvmc.confirmAutoStep = "refazer2"; render();
   };
   var autoNo = $("#auto-no");
   if (autoNo) autoNo.onclick = function () {
-    nvmc.confirmAutoMonth = null; render();
+    nvmc.confirmAutoMonth = null;
+    nvmc.confirmAutoStep = null;
+    render();
   };
   var printClose = $("#print-close");
   if (printClose) printClose.onclick = function () { nvmc.showPrint = false; render(); };
