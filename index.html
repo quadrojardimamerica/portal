@@ -3338,7 +3338,10 @@ function renderMechRules() {
     "alerta. Na lista, quem já aparece na semana vem depois dos " +
     "outros.</li>" +
     "<li><strong>Dezembro de 2026 e janeiro de 2027:</strong> já " +
-    "vêm preenchidos sozinhos, seguindo estas regras. Eles " +
+    "vêm preenchidos sozinhos, seguindo estas regras. Dezembro " +
+    "de 2026 não tem botão nesta tela, porque já foi; a semana " +
+    "de 28 de dezembro continua guardada nos dados, contando no " +
+    "rodízio e na contagem do ano. Eles " +
     "acompanham a folha de Nossa Vida e Ministério Cristão: se " +
     "mudar lá, aqui muda junto. Nome que você escolher à mão fica " +
     "guardado. Se ele passar a conflitar, fica em vermelho, sem " +
@@ -3397,8 +3400,14 @@ function renderMecanica() {
   var monthKeys = {};
   for (var i = 1; i <= 12; i++)
     monthKeys["2027-" + ("0" + i).slice(-2)] = true;
+  /* Dezembro de 2026 sem botão (Camargo, 26/12/2026): já foi,
+     já designado no outro programa. A tela abre em janeiro de
+     2027 e a grade é janeiro a dezembro de 2027. A semana de
+     28 de dezembro continua nos dados — rodízio e contagem leem
+     dela — só o botão do mês sai desta tela, nada apagado. */
   weeks.forEach(function (w) {
-    monthKeys[monthKeyOfWeek(w.weekKey)] = true;
+    var k = monthKeyOfWeek(w.weekKey);
+    if (k !== "2026-12") monthKeys[k] = true;
   });
   var months = Object.keys(monthKeys).sort().map(meetingMonth);
   var monthsBefore = months.filter(function (m) {
@@ -3451,8 +3460,8 @@ function renderMecanica() {
   });
   var html = "<h1>Designação Mecânica</h1>" +
     '<p class="dim">Toque numa função para escolher o irmão. A ' +
-    "lista só mostra quem pode fazer aquela função. Dezembro de " +
-    "2026 e janeiro de 2027 já vêm preenchidos. Depois, baixe o " +
+    "lista só mostra quem pode fazer aquela função. Janeiro de " +
+    "2027 já vem preenchido. Depois, baixe o " +
     "PDF para imprimir.</p>" +
     '<p class="no-print"><button type="button" class="btn small" ' +
     'id="mech-rules-btn" aria-expanded="' + mech.showRules + '">' +
