@@ -5701,15 +5701,19 @@ function downloadMechanicalPdf(month, weeks, events, display) {
    o intervalo da semana (Camargo, 24/12/2026). Ancião ou servo
    ministerial designado não recebe S-89-T (Camargo, 24/12/2026): a
    via dele não sai, sem apagar o nome nem a designação da folha. */
-/* Data da reunião no papelzinho: só o dia da reunião do meio de
-   semana, sem o intervalo da semana (Camargo, 24/12/2026, com foto
-   do papelzinho mostrando "04/01/2027 a 10/01/2027"): em janeiro de
-   2027 as datas são 4, 11, 18 e 25, que é a segunda-feira guardada
-   na folha (weekKey). Só em números, sem mês por extenso, no
-   formato 04/01/2027. Vale na prévia, no PDF da semana e no Baixar
-   todas as S-89-T do mês, que reaproveitam esta mesma lista. */
+/* Data da reunião no papelzinho: a data real em que a reunião do
+   meio de semana acontece, sem o intervalo da semana. A weekKey é
+   a segunda-feira do começo da semana da apostila, mas a reunião
+   mudou de segunda para quinta-feira a partir de janeiro de 2027
+   (Camargo, 26/12/2026): nas semanas que começam em 4, 11, 18 e
+   25/01/2027, a S-89-T sai com 07, 14, 21 e 28/01/2027. Mesma
+   regra de mechDaysForWeek: até a semana de 28/12/2026 a reunião
+   é na segunda; depois, na quinta (segunda + 3 dias). Só em
+   números, no formato 07/01/2027. Vale na prévia, no PDF da
+   semana e no Baixar todas as S-89-T do mês. */
 function meetingDate(weekKey) {
   var day = new Date(weekKey + "T00:00:00");
+  if (weekKey > "2026-12-28") day.setDate(day.getDate() + 3);
   return ("0" + day.getDate()).slice(-2) + "/" +
     ("0" + (day.getMonth() + 1)).slice(-2) + "/" + day.getFullYear();
 }
