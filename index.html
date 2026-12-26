@@ -634,7 +634,8 @@ var ui = {
   cal: { year: 2027, month: null, formOpen: false, editingId: null,
     form: null, error: "", confirmDeleteId: null },
   mech: { monthKey: null, picker: null, showRules: false, error: "",
-    pendingRepeat: null }
+    pendingRepeat: null, confirmFillMonth: null,
+    confirmRedoMonth: null, notice: "" }
 };
 var installPrompt = null;
 var dataVersion = 0;
@@ -812,6 +813,13 @@ function ensureDataShape(d) {
     if (!Array.isArray(d[k])) d[k]=[];
     d[k]=d[k].filter(function(x){return x && typeof x==="object";});
   });
+  /* Meses da mecânica preenchidos pelo botão manual (fevereiro de
+     2027 em diante): guardados como lista de meses, sem apagar
+     nome escolhido à mão. Dados antigos nascem com a lista vazia. */
+  if (!Array.isArray(d.mechanicalAutoMonths))
+    d.mechanicalAutoMonths = [];
+  d.mechanicalAutoMonths = d.mechanicalAutoMonths.filter(
+    function (x) { return typeof x === "string"; });
   d.weeks.forEach(function(w){
     if (!Array.isArray(w.parts)) w.parts=[];
     w.parts=w.parts.filter(function(x){return x && typeof x==="object";});
@@ -2594,7 +2602,11 @@ function wireCalendario() {
    semana; quem não pode nem aparece na lista. Nome escolhido à mão
    fica guardado em data.mechanical, dentro do mesmo dados; se o
    campo ainda não existir, nasce vazio e o preenchimento automático
-   é derivado das folhas. */
+   é derivado das folhas. De fevereiro de 2027 em diante, quando a
+   folha de Nossa Vida e Ministério Cristão do mês fica completa, a
+   mecânica do mês se preenche sozinha; os botões manuais Preencher
+   mecânica do mês e Refazer mecânica do mês fazem o mesmo à mão,
+   com confirmação. Janeiro de 2027 não é tocado. */
 var MECH_MIDWEEK_SLOTS = [
   { key: "oracao-inicial", label: "Oração Inicial", aptitude: "oracao" },
   { key: "oracao-final", label: "Oração Final", aptitude: "oracao" },
@@ -2709,8 +2721,29 @@ function canShareMechDay(slotKey, otherSlotKeys) {
     return isMechPrayerSlot(o);
   });
 }
+/* Folha do mês completa: todas as semanas da folha daquele mês
+   com todos os campinhos preenchidos. Fevereiro a abril de 2027
+   reais estão vazios, então a mecânica deles continua vazia até o
+   irmão Adriano completar a folha — ou até o botão manual. */
+function mechSheetMonthComplete(monthKey) {
+  if (!monthKey || monthKey < "2027-02") return false;
+  var weeks = monthWeeks(monthKey);
+  return weeks.length > 0 && weeks.every(function (week) {
+    var counts = sheetCounts(week);
+    return counts.total > 0 && counts.filled >= counts.total;
+  });
+}
+function mechManualAutoMonth(monthKey) {
+  ensureDataShape(data);
+  return !!(data && monthKey >= "2027-02" &&
+    data.mechanicalAutoMonths.indexOf(monthKey) >= 0);
+}
 function isAutomaticMechWeek(week) {
-  return week.weekKey >= "2026-12-28" && week.weekKey <= "2027-01-25";
+  if (week.weekKey >= "2026-12-28" && week.weekKey <= "2027-01-25")
+    return true;
+  var monthKey = monthKeyOfWeek(week.weekKey);
+  return mechManualAutoMonth(monthKey) ||
+    mechSheetMonthComplete(monthKey);
 }
 function sentinelaSequenceIndex(name) {
   var n = normalizeName(name).replace(/[^a-z\s]/g, " ")
@@ -2774,8 +2807,10 @@ function mechanicalAssignments() {
 }
 /* O nome que aparece em cada lugar: evento especial cobre o lugar;
    oração do meio de semana vem igual da folha; depois vale o nome
-   escolhido à mão; em dezembro de 2026 e janeiro de 2027, o lugar
-   que sobrar é preenchido automaticamente, com rodízio completo —
+   escolhido à mão; em dezembro de 2026 e janeiro de 2027, e de
+   fevereiro de 2027 em diante quando a folha do mês está completa
+   (ou pelo botão manual do mês), o lugar que sobrar é preenchido
+   automaticamente, com rodízio completo —
    todos os que podem fazer uma função trabalham antes de repetir
    alguém. O automático acompanha as folhas: se mudar lá, aqui muda
    junto. */
@@ -3379,6 +3414,19 @@ function renderMechRules() {
     "guardado. Se ele passar a conflitar, fica em vermelho, sem " +
     "apagar sozinho. Toque na função para trocar o nome ou voltar " +
     "ao preenchimento automático.</li>" +
+    "<li><strong>De fevereiro de 2027 em diante:</strong> primeiro " +
+    "o irmão Adriano designa Nossa Vida e Ministério Cristão do " +
+    "mês; com a folha do mês completa, a Designação Mecânica " +
+    "daquele mês se preenche sozinha, conforme estas regras — " +
+    "rodízio, equilíbrio para estar com a família, Marcel fora do " +
+    "fim de semana e de Leitor de A Sentinela, um da Equipe do Som " +
+    "por reunião fora oração, oração nunca conflita, microfone sem " +
+    "repetir na semana e sem repetir irmão da folha. Também dá " +
+    "para fazer à mão, sem depender de ninguém: <strong>Preencher " +
+    "mecânica do mês</strong> preenche os lugares vazios e " +
+    "<strong>Refazer mecânica do mês</strong> refaz o mês, os dois " +
+    "com confirmação. Nome escolhido à mão continua guardado e " +
+    "pode ser trocado depois. Janeiro de 2027 não é tocado.</li>" +
     "<li><strong>Rodízio completo — regra nível 10:</strong> em " +
     "cada função, todos os irmãos que podem fazer aquela função " +
     "trabalham antes de alguém repetir. Vale para todas as funções " +
@@ -3535,6 +3583,51 @@ function renderMecanica() {
       (monthWeeksList.length === 5 ? " · mês com 5 reuniões" : "") +
       "</span></div>";
   }
+  if (canEdit() && selectedMonth.key >= "2027-02" &&
+      monthWeeksList.length) {
+    var mechMonthFilled = filledSlots >= totalSlots;
+    html += '<p class="no-print rowflex" style="margin:.6rem 0 0">' +
+      (mechMonthFilled
+        ? '<button type="button" class="btn tiny" ' +
+          'id="mech-redo-month-btn" aria-label="Refazer mecânica do ' +
+          "mês de " + esc(selectedMonth.label) +
+          ': pede confirmação antes de refazer">Refazer mecânica ' +
+          "do mês</button>"
+        : '<button type="button" class="btn small primary" ' +
+          'id="mech-fill-month-btn" aria-label="Preencher mecânica ' +
+          "do mês de " + esc(selectedMonth.label) +
+          ': pede confirmação e preenche os lugares vazios ' +
+          'conforme as regras">Preencher mecânica do mês</button>') +
+      "</p>";
+    if (mech.confirmFillMonth === selectedMonth.key)
+      html += '<div class="panel mt" role="alertdialog" ' +
+        'aria-label="Confirmar preencher mecânica do mês">' +
+        "<p><b>Você tem certeza que quer preencher a mecânica de " +
+        esc(selectedMonth.label) + "?</b> Os lugares vazios são " +
+        "preenchidos conforme as regras, sem repetir irmão da " +
+        "folha na mesma semana. Nome escolhido à mão continua " +
+        "guardado.</p>" +
+        '<div class="rowflex"><button type="button" ' +
+        'class="btn primary" id="mech-fill-month-yes">Sim, ' +
+        'preencher</button><button type="button" class="btn" ' +
+        'id="mech-fill-month-no">Não</button></div></div>';
+    if (mech.confirmRedoMonth === selectedMonth.key)
+      html += '<div class="panel mt" role="alertdialog" ' +
+        'aria-label="Confirmar refazer mecânica do mês">' +
+        "<p><b>Você tem certeza que quer refazer a mecânica de " +
+        esc(selectedMonth.label) + "?</b> Os nomes escolhidos à " +
+        "mão neste mês são substituídos pelo preenchimento " +
+        "automático conforme as regras. As orações do meio de " +
+        "semana continuam iguais às da folha e os eventos " +
+        "especiais continuam em vermelho.</p>" +
+        '<div class="rowflex"><button type="button" ' +
+        'class="btn primary" id="mech-redo-month-yes">Sim, ' +
+        'refazer</button><button type="button" class="btn" ' +
+        'id="mech-redo-month-no">Não</button></div></div>';
+  }
+  if (mech.notice)
+    html += '<p role="status" class="okbox mt">' +
+      esc(mech.notice) + "</p>";
   if (mech.error && !mech.picker)
     html += '<p role="alert" class="errorbox mt">' +
       esc(mech.error) + "</p>";
@@ -3748,9 +3841,9 @@ function renderMechPicker(weeks, monthWeeksList, display, warnings,
         "nomes vêm no fim da lista, marcados já nesta semana.";
     if (isAutomaticMechWeek(week) && current &&
         current.source === "automatico")
-      html += " Dezembro de 2026 e janeiro de 2027 já vêm " +
-        "preenchidos automaticamente; tocando num nome abaixo, ele " +
-        "fica escolhido à mão e guardado, sem mudar sozinho.";
+      html += " Este mês vem preenchido automaticamente; tocando " +
+        "num nome abaixo, ele fica escolhido à mão e guardado, " +
+        "sem mudar sozinho.";
     html += "</p>";
   }
   if (warning)
@@ -3860,6 +3953,8 @@ function wireMecanica() {
       btn.onclick = function () {
         mech.monthKey = btn.getAttribute("data-mech-month");
         mech.picker = null; mech.error = ""; mech.pendingRepeat = null;
+        mech.confirmFillMonth = null; mech.confirmRedoMonth = null;
+        mech.notice = "";
         render();
       };
     });
@@ -3873,6 +3968,56 @@ function wireMecanica() {
     });
     downloadMechanicalPdf(month, monthWeeksList, events,
       mechanicalDisplayNames(weeks, events));
+  };
+  var fillMonthBtn = $("#mech-fill-month-btn");
+  if (fillMonthBtn) fillMonthBtn.onclick = function () {
+    mech.confirmFillMonth = mech.monthKey;
+    mech.confirmRedoMonth = null; mech.notice = ""; render();
+  };
+  var redoMonthBtn = $("#mech-redo-month-btn");
+  if (redoMonthBtn) redoMonthBtn.onclick = function () {
+    mech.confirmRedoMonth = mech.monthKey;
+    mech.confirmFillMonth = null; mech.notice = ""; render();
+  };
+  var fillMonthNo = $("#mech-fill-month-no");
+  if (fillMonthNo) fillMonthNo.onclick = function () {
+    mech.confirmFillMonth = null; render();
+  };
+  var redoMonthNo = $("#mech-redo-month-no");
+  if (redoMonthNo) redoMonthNo.onclick = function () {
+    mech.confirmRedoMonth = null; render();
+  };
+  var fillMonthYes = $("#mech-fill-month-yes");
+  if (fillMonthYes) fillMonthYes.onclick = function () {
+    if (!canEdit() || !data || mech.monthKey < "2027-02") return;
+    ensureDataShape(data);
+    if (data.mechanicalAutoMonths.indexOf(mech.monthKey) < 0)
+      data.mechanicalAutoMonths.push(mech.monthKey);
+    mech.confirmFillMonth = null;
+    mech.notice = "Mecânica de " + meetingMonth(mech.monthKey).label +
+      " preenchida conforme as regras. Nome escolhido à mão " +
+      "continua guardado e pode ser trocado tocando na função.";
+    mutateAndSave();
+  };
+  var redoMonthYes = $("#mech-redo-month-yes");
+  if (redoMonthYes) redoMonthYes.onclick = function () {
+    if (!canEdit() || !data || mech.monthKey < "2027-02") return;
+    ensureDataShape(data);
+    var monthWeekIds = {};
+    mechanicalWeeks(allSpecialEvents()).forEach(function (week) {
+      if (monthKeyOfWeek(week.weekKey) === mech.monthKey)
+        monthWeekIds[week.id] = true;
+    });
+    data.mechanical = data.mechanical.filter(function (a) {
+      return !monthWeekIds[a.weekId];
+    });
+    if (data.mechanicalAutoMonths.indexOf(mech.monthKey) < 0)
+      data.mechanicalAutoMonths.push(mech.monthKey);
+    mech.confirmRedoMonth = null; mech.picker = null;
+    mech.pendingRepeat = null;
+    mech.notice = "Mecânica de " + meetingMonth(mech.monthKey).label +
+      " refeita conforme as regras.";
+    mutateAndSave();
   };
   if (!canEdit()) return;
   Array.prototype.forEach.call(
