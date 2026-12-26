@@ -4415,10 +4415,11 @@ function wireMecanica() {
    aguardando ninguém (o dia quem decide é o irmão Adriano).
    Nenhum mês fica sem grupo e nome de
    outra congregação não aparece. Folha e mensagem de WhatsApp
-   acompanham os avisos. Na folha e no PDF, semana de assembleia
-   ou congresso mostra só o nome do evento em vermelho, sem o
-   texto explicativo de que não há limpeza e de que o grupo não
-   perde a vez (Camargo, 26/12/2026). A tela continua mês a
+   acompanham os avisos. Na tela, na folha e no PDF, semana de
+   assembleia ou congresso mostra só o nome certo e a data em
+   vermelho — "Assembleia de circuito" ou "Congresso
+   regional", com a data do evento — sem "sem limpeza nesta
+   semana" nem texto explicativo (Camargo, 26/12/2026). A tela continua mês a
    mês; botões manuais visualizam e baixam a folha de dois
    meses juntos, no par do mês escolhido (janeiro e fevereiro,
    março e abril e assim por diante), numa página A4 só. */
@@ -4519,12 +4520,13 @@ function cleanLongDate(key) {
   return Number(bits[2]) + " de " +
     MONTH_NAMES[Number(bits[1]) - 1].toLowerCase();
 }
+function cleanEventName(entry) {
+  return entry.event.mechanicalLabel === "Congresso"
+    ? "Congresso regional" : "Assembleia de circuito";
+}
 function cleaningDaysText(entry) {
   if (entry.wholeWeek)
-    return entry.event.mechanicalLabel +
-      " — sem limpeza nesta semana; o " +
-      cleanGroupLabel(entry.autoGroup).toLowerCase() +
-      " passa para a semana seguinte";
+    return cleanEventName(entry) + ", " + entry.event.dateLabel;
   return "Quinta-feira, " + cleanLongDate(entry.thursdayKey) +
     ", e domingo, " + cleanLongDate(entry.sundayKey);
 }
@@ -4623,15 +4625,17 @@ function renderCleaningBox(entry, index, forPrint) {
   var heading = "Semana " + (index + 1);
   var days;
   if (entry.wholeWeek)
-    days = '<div class="clean-days"><span class="event-red">' +
-      esc(entry.event.mechanicalLabel) + "</span></div>";
+    days = '<div class="clean-days"><div class="event-red">' +
+      esc(cleanEventName(entry)) +
+      '</div><div class="event-red">' +
+      esc(entry.event.dateLabel) + "</div></div>";
   else
     days = '<div class="clean-days"><div>Quinta-feira, ' +
       esc(cleanLongDate(entry.thursdayKey)) +
       "</div><div>Domingo, " +
       esc(cleanLongDate(entry.sundayKey)) + "</div></div>";
   var inner = "<h2>" + esc(heading) + "</h2>" + days +
-    (entry.weeklyNote
+    (entry.weeklyNote && !entry.wholeWeek
       ? '<div class="clean-cong">' + esc(entry.weeklyNote) +
         "<br>" + esc(CLEAN_WEEKLY_DATE_NOTE) + "</div>"
       : "") +
@@ -4797,11 +4801,9 @@ function renderLimpeza() {
       esc(cleanFmt(selected.sundayKey, true)) + "</h2>";
     if (selected.wholeWeek) {
       html += '<p><span class="event-red">' +
-        esc(selected.event.title) + "</span>, " +
-        esc(selected.event.dateLabel) +
-        ". Sem reunião e sem limpeza nesta semana; o " +
-        esc(cleanGroupLabel(selected.autoGroup).toLowerCase()) +
-        " passa para a semana seguinte.</p>";
+        esc(cleanEventName(selected)) + "</span><br>" +
+        '<span class="event-red">' +
+        esc(selected.event.dateLabel) + "</span></p>";
     } else {
       html += "<p><strong>" +
         esc(cleanGroupLabel(selected.group)) +
@@ -5103,7 +5105,9 @@ function downloadCleaningPdfMonths(sections) {
       lineY += size + (pairMode ? 4 : 9);
     }
     if (entry.wholeWeek) {
-      boxLine(entry.event.mechanicalLabel, pairMode ? 13 : 15,
+      boxLine(cleanEventName(entry), pairMode ? 13 : 15,
+        true, SPECIAL_EVENT_RED);
+      boxLine(entry.event.dateLabel, pairMode ? 11 : 12.5,
         true, SPECIAL_EVENT_RED);
       return;
     }
