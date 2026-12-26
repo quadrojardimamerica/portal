@@ -475,10 +475,14 @@ button.clean-box[aria-pressed="true"]{outline:3px solid var(--accent);
   padding:.85rem .9rem 0;line-height:1.45}
 .clean-days div+div{margin-top:.55rem}
 .clean-days .event-red{color:#c00000}
-.clean-cong{color:#1d4ed8;font-weight:800;padding:.6rem .9rem 0;
+/* Aviso da limpeza semanal em vermelho (Camargo, 26/12/2026):
+   naquela semana há mais uma limpeza além das de quinta e
+   domingo. O aviso trimestral fica só a frase, sem data. */
+.clean-cong{color:#c00000;font-weight:800;padding:.6rem .9rem 0;
   text-align:left}
 .clean-note{text-align:center;color:#1d4ed8;font-weight:800;
   margin:.8rem 0 0}
+.clean-note-weekly{color:#c00000}
 .clean-manual{display:inline-block;border:1px solid #b45309;color:#92400e;
   background:#fffbeb;border-radius:999px;padding:.08rem .6rem;
   font-size:.8rem;font-weight:700;margin-bottom:1rem}
@@ -4367,9 +4371,12 @@ function wireMecanica() {
    de 4 a 10/01/2027, depois 3, 4, 5, rodízio contínuo dos 5
    grupos o ano inteiro. A escala entre congregações entra só
    como informação adicional quando é a Jardim América: limpeza
-   semanal em fevereiro, junho e outubro de 2027, com aviso no
-   quadrinho, e limpeza trimestral de abril a junho de 2027, com
-   aviso no início do mês. Nenhum mês fica sem grupo e nome de
+   semanal em fevereiro, junho e outubro de 2027, com aviso em
+   vermelho no quadrinho, e limpeza trimestral de abril a junho
+   de 2027, com aviso no início do mês só com a frase "Limpeza
+   trimestral — Jardim América neste trimestre", sem data e sem
+   aguardando ninguém (o dia quem decide é o irmão Adriano).
+   Nenhum mês fica sem grupo e nome de
    outra congregação não aparece. Folha e mensagem de WhatsApp
    acompanham os avisos. */
 var CLEAN_WEEKLY_OURS_2027 = {
@@ -4518,8 +4525,9 @@ function renderCleaningRules() {
     "Nenhum mês fica sem grupo.</li>" +
     "<li><strong>Informação adicional:</strong> em " +
     "<strong>fevereiro, junho e outubro de 2027</strong>, o " +
-    "quadrinho também avisa <strong>Limpeza semanal — Jardim " +
-    "América</strong>. De <strong>abril a junho de 2027</strong>, " +
+    'quadrinho também avisa <strong class="event-red">Limpeza ' +
+    "semanal — Jardim América</strong>, em vermelho. De " +
+    "<strong>abril a junho de 2027</strong>, " +
     "o início do mês avisa a <strong>limpeza trimestral</strong> " +
     "da Jardim América. Esses avisos não mudam o grupo da " +
     "semana.</li>" +
@@ -4688,7 +4696,8 @@ function renderLimpeza() {
         esc(selected.superintendent) + "<br>" +
         esc(cleaningDaysText(selected)) + ".</p>" +
         (selected.weeklyNote
-          ? '<p class="clean-note" style="text-align:left">' +
+          ? '<p class="clean-note clean-note-weekly" ' +
+            'style="text-align:left">' +
             esc(selected.weeklyNote) + "</p>" : "") +
         (selected.quarterlyNote
           ? '<p class="clean-note" style="text-align:left">' +
@@ -4951,7 +4960,7 @@ function downloadCleaningPdf(month, entries) {
       boxLine("Domingo, " + cleanLongDate(entry.sundayKey),
         12.5, true, "#1f1f1f");
       if (entry.weeklyNote)
-        boxLine(entry.weeklyNote, 11.5, true, "#1d4ed8");
+        boxLine(entry.weeklyNote, 11.5, true, SPECIAL_EVENT_RED);
       var pillY = boxHeight - 62;
       ops.push({ kind: "rounded-rect", x: boxX + 12,
         y: boxY + pillY, width: columnWidth - 24, height: 50,
