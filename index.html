@@ -21,9 +21,12 @@
   pelo Supabase, o mesmo projeto dos territórios, em tabela própria.
 
   - Camargo (apctccjdr@gmail.com) visualiza e edita tudo.
-  - Adriano Carbinatto (adrianocarbinatto2019@gmail.com) só visualiza
-    o Cadastro de Privilégios dos Irmãos e Nossa Vida e Ministério
-    Cristão, sem editar.
+  - Adriano Carbinatto (adrianocarbinatto2019@gmail.com) vê só o
+    Cadastro de Privilégios dos Irmãos (visualizando) e Nossa Vida e
+    Ministério Cristão, onde designa: botão Designação automática,
+    escolha manual nome a nome e aviso de conflito com a Designação
+    Mecânica, sem abrir a aba da Designação Mecânica inteira para
+    ele (Camargo, 26/12/2026).
   - Jamenson Lisboa (jamenson.lisboa14@gmail.com) só vê Territórios;
     para ele a página nem carrega a tabela portal_estado.
   - Calendário de Eventos Especiais e Designação Mecânica
@@ -79,6 +82,15 @@
       on public.portal_estado for update to authenticated
       using (lower(auth.jwt() ->> 'email') = 'apctccjdr@gmail.com')
       with check (lower(auth.jwt() ->> 'email') = 'apctccjdr@gmail.com');
+  ATUALIZAÇÃO 26/12/2026 (Adriano designando em Nossa Vida e
+  Ministério Cristão): para a gravação dele valer no servidor, a
+  política de update precisa incluir o e-mail dele, por exemplo
+  trocando a de cima por uma com os dois e-mails. Limite honesto:
+  como é uma linha só (dados inteiro), a política de linha não
+  separa por aba — na tela ele só edita Nossa Vida e Ministério
+  Cristão, mas quem entende de API conseguiria gravar a linha
+  inteira. Separar de verdade pede tabela própria para a parte
+  dele, decisão futura do Camargo.
   E convidar os dois usuários no Auth, com o endereço do Portal nas
   URLs de retorno (redirect), para o link do convite e o de esqueci
   minha senha abrirem esta página e a pessoa definir a própria senha.
@@ -469,7 +481,7 @@ var TABLE = "portal_estado";
 var USERS = {
   "apctccjdr@gmail.com": { name: "Camargo", all: true, canEdit: true },
   "adrianocarbinatto2019@gmail.com": { name: "Adriano Carbinatto",
-    canEdit: false,
+    canEdit: false, canEditNvmc: true,
     tabs: ["Cadastro de Privilégios dos Irmãos",
       "Nossa Vida e Ministério Cristão"] },
   /* Jamenson Lisboa, servo de territórios: só vê Territórios, e a
@@ -592,10 +604,14 @@ var ui = {
     confirmClearPartId: null, confirmRemoveRoom: null,
     pendingRepeat: null, prayerBlocked: null,
     showPrint: false, showS89: false, monthPreview: null,
-    showManual: false, manualNotice: "", manual: null },
+    showManual: false, manualNotice: "", manual: null,
+    showYearCount: false, yearCountYear: null,
+    confirmAutoMonth: null, autoNotice: "",
+    confirmDeleteYear: null },
   cal: { year: 2027, month: null, formOpen: false, editingId: null,
     form: null, error: "", confirmDeleteId: null },
-  mech: { monthKey: null, picker: null, showRules: false, error: "" }
+  mech: { monthKey: null, picker: null, showRules: false, error: "",
+    pendingRepeat: null }
 };
 var installPrompt = null;
 var dataVersion = 0;
@@ -610,6 +626,54 @@ function $(sel) { return document.querySelector(sel); }
 function roleOf(email) { return USERS[String(email || "").toLowerCase()] || null; }
 function myRole() { return session ? roleOf(session.email) : null; }
 function canEdit() { var r = myRole(); return !!(r && r.canEdit); }
+/* Quem designa em Nossa Vida e Ministério Cristão: o Camargo (tudo)
+   e o irmão Adriano (só esta aba; Cadastro continua visualização e
+   a Designação Mecânica não abre para ele). */
+function canEditNvmc() {
+  var r = myRole(); return !!(r && (r.canEdit || r.canEditNvmc));
+}
+function canSavePortal() { return canEditNvmc(); }
+/* Sem internet depois de aberto/instalado (Camargo, 26/12/2026): a
+   última cópia dos dados e o que foi mexido e ainda não subiu ficam
+   guardados neste aparelho, por login, e sincronizam sozinhos
+   quando a internet voltar, sem perder designação. */
+var OFFLINE_DATA_PREFIX = "portal-designacoes-dados-v1:";
+var OFFLINE_PENDING_PREFIX = "portal-designacoes-pendente-v1:";
+function offlineKey(prefix) {
+  return prefix + (session ? session.email : "sem-login");
+}
+function cacheDataOffline() {
+  if (!data || !session) return;
+  try {
+    localStorage.setItem(offlineKey(OFFLINE_DATA_PREFIX),
+      JSON.stringify({ savedAt: new Date().toISOString(), data: data }));
+  } catch (e) {}
+}
+function loadCachedDataOffline() {
+  try {
+    var raw = JSON.parse(localStorage.getItem(
+      offlineKey(OFFLINE_DATA_PREFIX)) || "null");
+    if (raw && validData(raw.data)) return ensureDataShape(raw.data);
+  } catch (e) {}
+  return null;
+}
+function storePendingOffline() {
+  if (!data || !session) return;
+  try {
+    localStorage.setItem(offlineKey(OFFLINE_PENDING_PREFIX),
+      JSON.stringify({ savedAt: new Date().toISOString(), data: data }));
+  } catch (e) {}
+  cacheDataOffline();
+}
+function clearPendingOffline() {
+  try { localStorage.removeItem(offlineKey(OFFLINE_PENDING_PREFIX)); }
+  catch (e) {}
+}
+function hasPendingOffline() {
+  try {
+    return !!localStorage.getItem(offlineKey(OFFLINE_PENDING_PREFIX));
+  } catch (e) { return false; }
+}
 function allowedTabs() {
   var r = myRole();
   if (!r) return [];
@@ -775,12 +839,25 @@ function fetchData() {
   }).then(function (rows) {
     var dados = rows && rows[0] ? rows[0].dados : null;
     if (validData(dados)) {
-      data = ensureDataShape(dados); syncNames();
+      /* Se havia mudança guardada neste aparelho sem subir, ela não
+         se perde: continua na tela e tenta subir de novo. */
+      var pending = null;
+      try {
+        pending = JSON.parse(localStorage.getItem(
+          offlineKey(OFFLINE_PENDING_PREFIX)) || "null");
+      } catch (e) {}
+      if (pending && validData(pending.data) && canSavePortal()) {
+        data = ensureDataShape(pending.data); syncNames();
+        loading = false; dataVersion++; saveDirty = true;
+        saveState = "offline"; render(); flushSave();
+        return null;
+      }
+      data = ensureDataShape(dados); syncNames(); cacheDataOffline();
       loading = false; dataVersion++; render();
       return null;
     }
     /* Tabela vazia: na primeira entrada do Camargo, semeia com os
-       dados reais do seed.js. O Adriano não grava nada. */
+       dados reais do seed.js. Semear continua só do Camargo. */
     if (canEdit() && validData(window.SEED)) {
       data = ensureDataShape(JSON.parse(JSON.stringify(window.SEED)));
       syncNames();
@@ -799,6 +876,13 @@ function fetchData() {
       showLogin("Sua entrada venceu. Entre de novo com seu e-mail e senha. Nada foi apagado.");
       return;
     }
+    var cached = (err && err.network) ? loadCachedDataOffline() : null;
+    if (cached) {
+      data = cached; syncNames(); dataVersion++;
+      dataError = ""; saveState = hasPendingOffline() ? "offline" : "";
+      loading = false; render();
+      return;
+    }
     if (!data) data = { brothers: [], weeks: [], mechanical: [], events: [] };
     dataError = (err && err.network) ? "network" : "load";
     render();
@@ -807,7 +891,7 @@ function fetchData() {
 /* Grava o estado inteiro na tabela, só o Camargo. Junta salvamentos
    seguidos (ticar várias etiquetinhas) num só envio. */
 function saveData() {
-  if (!canEdit() || !data) return;
+  if (!canSavePortal() || !data) return;
   dataVersion++;
   syncNames();
   saveDirty = true;
@@ -823,6 +907,8 @@ function flushSave() {
   var payload = JSON.parse(JSON.stringify(data));
   upsertState(payload).then(function () {
     saveInFlight = false;
+    if (!saveDirty) clearPendingOffline();
+    cacheDataOffline();
     saveState = saveDirty ? "saving" : "saved";
     updateSaveBadge();
     if (saveDirty) flushSave();
@@ -830,10 +916,18 @@ function flushSave() {
     saveInFlight = false;
     saveDirty = true;
     if (err && err.authExpired) {
+      storePendingOffline();
       clearSession(); data = null;
-      showLogin("Sua entrada venceu. Entre de novo com seu e-mail e senha. A última mudança não foi salva.");
+      showLogin("Sua entrada venceu. Entre de novo com seu e-mail e senha. A última mudança ficou guardada neste aparelho e sobe depois que entrar de novo.");
       return;
     }
+    if (err && err.network) {
+      storePendingOffline();
+      saveState = "offline";
+      updateSaveBadge();
+      return;
+    }
+    storePendingOffline();
     saveState = "error";
     updateSaveBadge();
   });
@@ -843,6 +937,8 @@ function updateSaveBadge() {
   if (!el) return;
   el.className = "savestate" + (saveState === "error" ? " bad" : "");
   el.innerHTML = saveState === "saving" ? "Salvando…"
+    : saveState === "offline"
+      ? "Sem internet: guardado neste aparelho, sincroniza quando a internet voltar."
     : saveState === "saved" ? "Salvo ✓"
     : saveState === "error"
       ? 'Não consegui salvar. <button type="button" class="btn tiny" id="save-retry">Tentar salvar de novo</button>'
@@ -1025,6 +1121,14 @@ function doLogout() {
   }
   showLogin("Você saiu do Portal. Para voltar, é só entrar de novo.", "ok");
 }
+window.addEventListener("online", function () {
+  if (data && canSavePortal() && (saveDirty || hasPendingOffline())) {
+    saveDirty = true; saveState = "saving"; updateSaveBadge();
+    flushSave();
+  } else if (session && !data) {
+    fetchData();
+  }
+});
 function enterPortal() {
   if (!myRole()) { data = null; render(); return; }
   ui.tab = allowedTabs()[0];
@@ -1846,6 +1950,61 @@ function inMeetingIds(week) {
     });
   });
   return ids;
+}
+
+/* Quem já está nesta semana, nas duas designações (Camargo,
+   26/12/2026): Nossa Vida e Ministério Cristão (parte e ajudante,
+   todas as salas) e Designação Mecânica (nome que aparece na
+   escala, manual ou automático). Quem ainda não foi usado na
+   semana vem primeiro nas listas; quem já está nela vem no fim,
+   marcado "já nesta semana", e escolher essa pessoa pede Sim/Não
+   dizendo onde ela já está — repetir bem raro, sem proibir. A
+   oração do meio de semana da mecânica é a mesma da folha, então
+   não conta como repetição à parte. */
+function mechanicalDisplayForWeek(week) {
+  var events = allSpecialEvents();
+  var weeks = mechanicalWeeks(events);
+  return mechanicalDisplayNames(weeks, events);
+}
+function weekUsage(week, exclude) {
+  var usage = {};
+  function add(id, where) {
+    if (id == null) return;
+    if (!usage[id]) usage[id] = [];
+    if (usage[id].indexOf(where) < 0) usage[id].push(where);
+  }
+  (week.parts || []).forEach(function (part) {
+    ROOMS.forEach(function (r) {
+      var names = roomNames(part, r.key);
+      [{ slot: 1, id: names.slot1Id },
+       { slot: 2, id: names.slot2Id }].forEach(function (e) {
+        if (part.section !== "faca" && e.slot === 2) return;
+        if (exclude && exclude.kind === "nvmc" &&
+            exclude.partId === part.id && exclude.slot === e.slot &&
+            exclude.room === r.key) return;
+        add(e.id, partAssignmentLabel(part, e.slot, r.key));
+      });
+    });
+  });
+  var display = mechanicalDisplayForWeek(week);
+  mechDaysForWeek(week).forEach(function (day) {
+    day.slots.forEach(function (slot) {
+      if (!isMechWeekendDay(day.key) && isMechPrayerSlot(slot.key))
+        return;
+      if (exclude && exclude.kind === "mech" &&
+          exclude.day === day.key && exclude.slotKey === slot.key)
+        return;
+      var shown = display[mechKey(week.id, day.key, slot.key)];
+      if (shown) add(shown.brotherId,
+        slot.label + " (" + day.label.toLowerCase() +
+        ", Designação Mecânica)");
+    });
+  });
+  return usage;
+}
+function weekUsageWhere(week, brotherId, exclude) {
+  var usage = weekUsage(week, exclude);
+  return usage[brotherId] || [];
 }
 function openWeek() {
   var found = null;
@@ -3045,7 +3204,6 @@ function mechPickerCandidates(week, day, slot, monthWeeksList, weeks,
   var candidates = brothers.filter(function (brother) {
     return brother.sexo === "irmao" &&
       (brother.aptitudes || []).indexOf(slot.aptitude) >= 0 &&
-      !inMeeting[brother.id] &&
       canShareMechDay(slot.key, usedSameDay[brother.id] || []) &&
       !(soundIds[brother.id] && soundInMeeting.length > 0 &&
         !soundInMeeting.some(function (shown) {
@@ -3069,7 +3227,9 @@ function mechPickerCandidates(week, day, slot, monthWeeksList, weeks,
       selected: !!current && current.brotherId === brother.id,
       alreadyInWeek: (!current ||
         current.brotherId !== brother.id) &&
-        !!alreadyInWeek[brother.id] };
+        !!(alreadyInWeek[brother.id] || inMeeting[brother.id]),
+      weekWhere: weekUsageWhere(week, brother.id,
+        { kind: "mech", day: day.key, slotKey: slot.key }) };
   }).sort(function (a, b) {
     if (a.selected !== b.selected) return a.selected ? -1 : 1;
     if (a.alreadyInWeek !== b.alreadyInWeek)
@@ -3107,15 +3267,22 @@ function renderMechRules() {
     "Entrada e Indicador de Auditório.</li>" +
     "<li><strong>Quem pode ser escolhido:</strong> só aparece na " +
     "lista quem tem aquela aptidão em azul no Cadastro de " +
-    "Privilégios. Só aparece quem não tem parte em Nossa Vida e " +
-    "Ministério Cristão naquela semana. Quem não pode, nem aparece " +
-    "na lista.</li>" +
+    "Privilégios. Quem não pode pela aptidão, nem aparece na " +
+    "lista; quem já tem parte nesta semana aparece no fim, " +
+    "marcado já nesta semana.</li>" +
     "<li><strong>Verde e vermelho na lista:</strong> verde é quem " +
     "ainda não fez aquela função neste mês. Vermelho é quem já fez " +
     "e fica no topo, só como aviso. Prefira quem está em verde. No " +
     "Leitor de A Sentinela, o verde e o vermelho são do rodízio " +
     "inteiro, de um mês para o outro, seguindo a sequência " +
     "guardada.</li>" +
+    "<li><strong>Já nesta semana:</strong> quem ainda não foi " +
+    "usado na semana — nem em Nossa Vida e Ministério Cristão nem " +
+    "aqui — vem primeiro na lista; quem já está nela vem no fim, " +
+    "marcado <strong>já nesta semana</strong>, e escolher essa " +
+    "pessoa pede <strong>Sim</strong> ou <strong>Não</strong>, " +
+    "dizendo onde ela já está. Repetir é bem raro, sem " +
+    "proibir.</li>" +
     "<li><strong>Nome em vermelho na escala:</strong> tem algum " +
     "conflito. Toque na função para ver o motivo. Troque o nome ou " +
     "deixe em branco. Nada é apagado sozinho.</li>" +
@@ -3470,10 +3637,14 @@ function renderMechPicker(weeks, monthWeeksList, display, warnings,
       "na folha da reunião, que aqui muda junto.</p>";
   } else {
     html += '<p class="dim">Só irmãos com <b>' + esc(slot.label) +
-      "</b> em azul no Cadastro de Privilégios, sem parte em Nossa " +
-      "Vida e Ministério Cristão nesta semana e sem outra função " +
+      "</b> em azul no Cadastro de Privilégios e sem outra função " +
       "mecânica neste dia, com a exceção da oração: quem faz " +
-      "oração pode fazer outra função nesta reunião.";
+      "oração pode fazer outra função nesta reunião. Quem ainda " +
+      "não foi usado nesta semana — nem em Nossa Vida e " +
+      "Ministério Cristão nem aqui — vem primeiro; quem já está " +
+      "nela vem no fim, marcado <b>já nesta semana</b>, e " +
+      "escolher essa pessoa pede confirmação dizendo onde ela " +
+      "já está.";
     if (isMechWeekendDay(day.key))
       html += ' <b class="event-red">Marcel Silvério não aparece ' +
         "nesta lista: ele não pode ser designado na reunião de " +
@@ -3517,9 +3688,8 @@ function renderMechPicker(weeks, monthWeeksList, display, warnings,
       return c.alreadyInWeek;
     }))
       html += " Quem já aparece nesta semana pode fazer outra " +
-        "função — oração não exime de outra coisa — mas esses " +
-        "nomes vêm depois na lista, para evitar impressão de " +
-        "repetição quando der.";
+        "função — repetir é bem raro, sem proibir — mas esses " +
+        "nomes vêm no fim da lista, marcados já nesta semana.";
     if (isAutomaticMechWeek(week) && current &&
         current.source === "automatico")
       html += " Dezembro de 2026 e janeiro de 2027 já vêm " +
@@ -3561,6 +3731,19 @@ function renderMechPicker(weeks, monthWeeksList, display, warnings,
   if (mech.error)
     html += '<p role="alert" class="errorbox mt">' +
       esc(mech.error) + "</p>";
+  if (mech.pendingRepeat)
+    html += '<div class="panel" role="alertdialog" ' +
+      'aria-label="Confirmar repetição na semana">' +
+      "<p><b>Você tem certeza?</b> Esse irmão já está nesta " +
+      "semana: <b>" + esc(mech.pendingRepeat.brotherName) +
+      "</b> já está em " +
+      esc(mech.pendingRepeat.where.join("; ")) +
+      ". Repetir na mesma semana é para ser bem raro. Deseja " +
+      "colocá-lo também nesta função?</p>" +
+      '<div class="rowflex"><button type="button" ' +
+      'class="btn primary" id="mech-repeat-yes">Sim</button>' +
+      '<button type="button" class="btn" id="mech-repeat-no">' +
+      "Não</button></div></div>";
   if (!(current && current.source === "nossa-vida")) {
     if (!info.candidates.length) {
       html += '<p class="panel">Nenhum irmão pode entrar nesta ' +
@@ -3598,6 +3781,7 @@ function renderMechPicker(weeks, monthWeeksList, display, warnings,
           (candidate.selected ? "blue"
             : candidate.alreadyDid ? "red" : "green") + '">' +
           (candidate.selected ? "Nesta função"
+            : candidate.alreadyInWeek ? "Já nesta semana"
             : candidate.alreadyDid
               ? slot.key === "leitor-a-sentinela"
                 ? "Já fez neste rodízio" : "Já fez neste mês"
@@ -3619,7 +3803,7 @@ function wireMecanica() {
     document.querySelectorAll("[data-mech-month]"), function (btn) {
       btn.onclick = function () {
         mech.monthKey = btn.getAttribute("data-mech-month");
-        mech.picker = null; mech.error = "";
+        mech.picker = null; mech.error = ""; mech.pendingRepeat = null;
         render();
       };
     });
@@ -3662,8 +3846,20 @@ function wireMecanica() {
         a.day === mech.picker.day &&
         a.slotKey === mech.picker.slotKey);
     });
-    mech.picker = null; mech.error = "";
+    mech.picker = null; mech.error = ""; mech.pendingRepeat = null;
     mutateAndSave();
+  };
+  var mechRepeatNo = $("#mech-repeat-no");
+  if (mechRepeatNo) mechRepeatNo.onclick = function () {
+    mech.pendingRepeat = null; render();
+  };
+  var mechRepeatYes = $("#mech-repeat-yes");
+  if (mechRepeatYes) mechRepeatYes.onclick = function () {
+    if (!mech.pendingRepeat) return;
+    mech.pendingRepeat.confirmed = true;
+    var btn = document.querySelector('[data-mech-pick="' +
+      mech.pendingRepeat.brotherId + '"]');
+    if (btn) btn.click();
   };
   Array.prototype.forEach.call(
     document.querySelectorAll("[data-mech-pick]"), function (btn) {
@@ -3679,6 +3875,29 @@ function wireMecanica() {
           if (w.id === mech.picker.weekId) week = w;
         });
         if (!week) return;
+        var confirmed = mech.pendingRepeat &&
+          mech.pendingRepeat.brotherId === brotherId &&
+          mech.pendingRepeat.confirmed;
+        if (!confirmed && !isMechPrayerSlot(mech.picker.slotKey)) {
+          var displayNow = mechanicalDisplayNames(weeks, events);
+          var currentNow = displayNow[mechKey(week.id,
+            mech.picker.day, mech.picker.slotKey)];
+          var whereNow = weekUsageWhere(week, brotherId,
+            { kind: "mech", day: mech.picker.day,
+              slotKey: mech.picker.slotKey })
+            .filter(function (where) {
+              return where.indexOf("Oração inicial") !== 0 &&
+                where.indexOf("Oração final") !== 0;
+            });
+          if (whereNow.length &&
+              !(currentNow && currentNow.brotherId === brotherId)) {
+            mech.pendingRepeat = { brotherId: brotherId,
+              brotherName: brother.name, where: whereNow,
+              confirmed: false };
+            render(); return;
+          }
+        }
+        mech.pendingRepeat = null;
         /* As mesmas travas da lista, conferidas de novo ao gravar:
            quem não pode nem aparece, e se algum caminho antigo
            tentar, avisa sem salvar. */
@@ -3709,7 +3928,7 @@ function wireMecanica() {
           weekKey: week.weekKey, day: mech.picker.day,
           slotKey: mech.picker.slotKey, brotherId: brotherId,
           brotherName: brother.name });
-        mech.picker = null; mech.error = "";
+        mech.picker = null; mech.error = ""; mech.pendingRepeat = null;
         mutateAndSave();
       };
     });
@@ -3739,6 +3958,34 @@ function renderRules() {
     'parte da reunião que está sendo preparada aparece em <span class="c-blue">' +
     "azul</span>, para não clicar de novo sem perceber. O azul vale só para " +
     "aquela reunião: nas outras ele zera.</li>" +
+    "<li><strong>Já nesta semana:</strong> nas duas designações, quem " +
+    "ainda não foi usado na semana vem primeiro na lista; quem já " +
+    "está nela — aqui ou na Designação Mecânica, parte ou ajudante " +
+    "— vem no fim, marcado <strong>já nesta semana</strong>. " +
+    "Escolher essa pessoa pede <strong>Sim</strong> ou " +
+    "<strong>Não</strong>, dizendo onde ela já está. Repetir na " +
+    "mesma semana é para ser bem raro, sem proibir.</li>" +
+    "<li><strong>Designação automática:</strong> botão manual " +
+    "dentro do aplicativo, ao abrir o mês. Ele preenche o mês " +
+    "olhando <strong>todos os meses anteriores</strong> já " +
+    "designados, com peso maior para o mais recente, respeitando " +
+    "a etiqueta em azul/vermelha e o S-38-T, em rodízio para " +
+    "fechar o ano com todos trabalhando mais ou menos igual. É " +
+    "<strong>rascunho editável</strong>: trocar ou limpar qualquer " +
+    "nome depois, como hoje. Mês já designado só refaz após " +
+    "pergunta.</li>" +
+    "<li><strong>Contagem do ano:</strong> botão manual que mostra " +
+    "quantas vezes cada irmão e cada irmã trabalharam no ano, por " +
+    "função, juntando as duas designações, ajudante contando " +
+    "igual. As designações ficam guardadas o ano inteiro; apagar " +
+    "ano anterior é botão manual com confirmação, nunca " +
+    "automático.</li>" +
+    "<li><strong>Sem internet:</strong> depois de aberto ou " +
+    "instalado, o aplicativo abre sem internet com a última cópia " +
+    "guardada neste aparelho; o que for mexido fica guardado aqui " +
+    "e sincroniza sozinho quando a internet voltar, sem perder " +
+    "designação. Tudo é botão manual dentro do aplicativo, sem " +
+    "depender de ninguém.</li>" +
     "<li><strong>Repetir irmão na mesma reunião:</strong> se o irmão já está " +
     "em outra parte da mesma folha, aparece a pergunta com <strong>Sim</strong> " +
     "e <strong>Não</strong>. Sim preenche; Não volta para escolher outro nome.</li>" +
@@ -3807,7 +4054,7 @@ function renderRules() {
     "No botão <strong>Imprimir S-89-T preenchido</strong>, os papelzinhos " +
     "das partes ativadas saem com Nome, Ajudante quando houver, Data só " +
     "do dia da reunião do meio de semana (sem o intervalo da semana: em " +
-    "janeiro, 4, 11, 18 e 25), Número da parte e Local marcado com tique, seis " +
+    "janeiro, nas quintas-feiras 7, 14, 21 e 28), Número da parte e Local marcado com tique, seis " +
     "por folha A4, com linha pontilhada e tesourinha para cortar. O arquivo " +
     "baixa já com o nome <strong>S-89-T</strong> seguido do mês, tipo " +
     "<strong>S-89-T fevereiro.pdf</strong>.</li>" +
@@ -3828,7 +4075,7 @@ function renderRules() {
     "designar, mesmo que a semana termine no mês seguinte. Se errar " +
     "algum título, é só colocar a mesma semana de novo: os títulos e tempos " +
     "são atualizados e os <strong>nomes já escolhidos continuam</strong>. " +
-    "Só o Camargo, que pode editar, coloca semana manual; o botãozinho não " +
+    "Quem designa nesta aba coloca semana manual; o botãozinho não " +
     "sai na impressão.</li>" +
     "<li><strong>Limpar a reunião:</strong> em cada folha aberta há um botão " +
     "discreto, como <strong>Limpar Primeira reunião</strong>, para apagar " +
@@ -3895,7 +4142,7 @@ function weekExists(weekKey) {
   });
 }
 function renderManualForm() {
-  if (!canEdit() || !ui.nvmc.showManual) return "";
+  if (!canEditNvmc() || !ui.nvmc.showManual) return "";
   var f = manualForm();
   var already = f.startDate !== "" && weekExists(f.startDate);
   function textField(label, field, attrs) {
@@ -4070,7 +4317,7 @@ function wholeNumber(value, min, max) {
 function saveManualWeek() {
   var f = manualForm();
   function fail(message) { f.error = message; render(); }
-  if (!canEdit() || !data) return;
+  if (!canEditNvmc() || !data) return;
   if (!f.startDate)
     return fail("Escolha a segunda-feira da semana, como está na apostila.");
   var start = new Date(f.startDate + "T00:00:00");
@@ -4185,6 +4432,283 @@ function saveManualWeek() {
   var sheet = $(".sheet");
   if (sheet) sheet.scrollIntoView({ behavior: "smooth", block: "start" });
 }
+
+/* Contagem do ano e designação automática (Camargo, 26/12/2026):
+   as designações de janeiro a dezembro ficam guardadas o ano
+   inteiro, sem apagar sozinho na virada; apagar ano anterior é
+   botão manual com confirmação, só do Camargo. A contagem cruza
+   Nossa Vida e Ministério Cristão e Designação Mecânica, por
+   irmão e por função, ajudante contando igual, para fechar o ano
+   com todos trabalhando mais ou menos igual. */
+function designationYears() {
+  var years = {};
+  (data ? data.weeks : []).forEach(function (w) {
+    years[String(w.weekKey).slice(0, 4)] = true;
+  });
+  return Object.keys(years).sort();
+}
+function yearCounts(year) {
+  var byPerson = {};
+  function add(id, fn) {
+    if (id == null) return;
+    if (!byPerson[id]) byPerson[id] = { total: 0, functions: {} };
+    byPerson[id].total++;
+    byPerson[id].functions[fn] =
+      (byPerson[id].functions[fn] || 0) + 1;
+  }
+  var weeks = (data ? data.weeks : []).filter(function (w) {
+    return String(w.weekKey).slice(0, 4) === String(year);
+  });
+  weeks.forEach(function (week) {
+    (week.parts || []).forEach(function (part) {
+      ROOMS.forEach(function (r) {
+        var names = roomNames(part, r.key);
+        add(names.slot1Id, part.section === "faca"
+          ? "Faça Seu Melhor no Ministério"
+          : aptitudeLabel(part.eligibility) === part.eligibility
+            ? part.title : aptitudeLabel(part.eligibility));
+        if (part.section === "faca")
+          add(names.slot2Id, "Ajudante");
+      });
+    });
+  });
+  var events = allSpecialEvents();
+  var allWeeks = mechanicalWeeks(events);
+  var display = mechanicalDisplayNames(allWeeks, events);
+  allWeeks.filter(function (w) {
+    return String(w.weekKey).slice(0, 4) === String(year);
+  }).forEach(function (week) {
+    mechDaysForWeek(week).forEach(function (day) {
+      day.slots.forEach(function (slot) {
+        if (!isMechWeekendDay(day.key) &&
+            isMechPrayerSlot(slot.key)) return;
+        var shown = display[mechKey(week.id, day.key, slot.key)];
+        if (shown) add(shown.brotherId, slot.label);
+      });
+    });
+  });
+  return byPerson;
+}
+function renderYearCount() {
+  var nvmc = ui.nvmc;
+  if (!nvmc.showYearCount) return "";
+  var years = designationYears();
+  var year = nvmc.yearCountYear ||
+    years[years.length - 1] || String(new Date().getFullYear());
+  var counts = yearCounts(year);
+  var rows = (data ? data.brothers : []).map(function (b) {
+    var c = counts[b.id] || { total: 0, functions: {} };
+    var fns = Object.keys(c.functions).sort().map(function (fn) {
+      return fn + ": " + c.functions[fn];
+    }).join(" · ");
+    return { brother: b, total: c.total, fns: fns };
+  }).sort(function (a, b) {
+    return b.total - a.total ||
+      String(a.brother.name).localeCompare(
+        String(b.brother.name), "pt-BR");
+  });
+  var currentYear = String(new Date().getFullYear());
+  var previousYears = years.filter(function (y) {
+    return y < currentYear;
+  });
+  var html = '<div class="modal-back" data-modal-back="yearcount">' +
+    '<div class="modal wide" role="dialog" aria-modal="true" ' +
+    'aria-labelledby="contagem-ano-titulo">' +
+    '<div class="rowflex" style="justify-content:space-between">' +
+    '<h2 id="contagem-ano-titulo" style="margin:0">Contagem do ano</h2>' +
+    '<button type="button" class="btn small" id="year-count-close">' +
+    "Fechar</button></div>" +
+    '<p class="dim">Quantas vezes cada irmão e cada irmã ' +
+    "trabalharam no ano, juntando Nossa Vida e Ministério " +
+    "Cristão e Designação Mecânica. Ajudante conta igual. O " +
+    "objetivo é fechar o ano com todos trabalhando mais ou menos " +
+    "igual — variação pequena é normal.</p>" +
+    '<div class="rowflex" role="group" aria-label="Ano da contagem">' +
+    years.map(function (y) {
+      return '<button type="button" class="filterbtn" ' +
+        'data-year-count="' + esc(y) + '" aria-pressed="' +
+        (y === year) + '">' + esc(y) + "</button>";
+    }).join("") + "</div>" +
+    '<div class="picklist" style="margin-top:.8rem">' +
+    rows.map(function (r) {
+      return '<div class="pickperson"><span><span class="pname">' +
+        esc(r.brother.name) + '</span>' +
+        (r.fns ? '<span class="ppriv">' + esc(r.fns) + "</span>"
+          : '<span class="ppriv">Ainda não trabalhou neste ano</span>') +
+        '</span><span class="badge ' +
+        (r.total === 0 ? "red" : "green") + '">' + r.total +
+        (r.total === 1 ? " vez" : " vezes") + "</span></div>";
+    }).join("") + "</div>";
+  if (canEdit() && previousYears.length) {
+    html += '<div class="panel" style="margin-top:1rem">' +
+      "<p><b>Virada do ano:</b> nada apaga sozinho. Se quiser " +
+      "apagar as designações de um ano anterior, é botão manual, " +
+      "com confirmação.</p>" +
+      previousYears.map(function (y) {
+        return '<button type="button" class="btn small danger" ' +
+          'data-delete-year="' + esc(y) + '">Apagar designações de ' +
+          esc(y) + "</button> ";
+      }).join("") + "</div>";
+  }
+  return html + "</div></div>";
+}
+function deleteYearDesignations(year) {
+  if (!canEdit() || !data) return;
+  var weekIds = {};
+  data.weeks = data.weeks.filter(function (w) {
+    var drop = String(w.weekKey).slice(0, 4) === String(year);
+    if (drop) weekIds[w.id] = true;
+    return !drop;
+  });
+  ensureDataShape(data);
+  data.mechanical = data.mechanical.filter(function (a) {
+    return !weekIds[a.weekId] &&
+      String(a.weekKey || "").slice(0, 4) !== String(year);
+  });
+  ui.nvmc.confirmDeleteYear = null;
+  ui.nvmc.yearCountYear = null;
+  ui.nvmc.weekKey = null; ui.nvmc.openSlot = null;
+  mutateAndSave();
+}
+/* Designação automática do mês (botão manual dentro do aplicativo,
+   sem depender de ninguém): olha todos os meses anteriores já
+   designados, com peso maior para o mais recente, respeita
+   aptidão em azul/vermelha e S-38-T, evita repetir na mesma
+   semana (aqui e na mecânica) e procura fechar o ano com todos
+   trabalhando mais ou menos igual. É rascunho totalmente
+   editável: trocar ou limpar qualquer nome depois, como hoje.
+   Mês já designado só refaz após pergunta. Janeiro real do irmão
+   Adriano não é tocado sem essa pergunta. */
+function monthHasNames(weeks) {
+  return weeks.some(function (w) { return sheetCounts(w).filled > 0; });
+}
+function autoDesignateMonth(monthKey) {
+  if (!canEditNvmc() || !data) return;
+  var weeks = monthWeeks(monthKey);
+  if (!weeks.length) return;
+  var monthStart = monthKey + "-01";
+  var history = {};
+  function addHistory(id, fn, weight) {
+    if (id == null) return;
+    if (!history[id]) history[id] = { total: 0, functions: {} };
+    history[id].total += weight;
+    history[id].functions[fn] =
+      (history[id].functions[fn] || 0) + weight;
+  }
+  function monthsAgo(weekKey) {
+    var a = String(weekKey).split("-").map(Number);
+    var b = monthKey.split("-").map(Number);
+    return Math.max(0, (b[0] - a[0]) * 12 + (b[1] - a[1]));
+  }
+  (data.weeks || []).filter(function (w) {
+    return w.weekKey < monthStart;
+  }).forEach(function (week) {
+    var weight = Math.pow(0.6, monthsAgo(week.weekKey));
+    (week.parts || []).forEach(function (part) {
+      ROOMS.forEach(function (r) {
+        var names = roomNames(part, r.key);
+        addHistory(names.slot1Id, part.eligibility, weight);
+        if (part.section === "faca")
+          addHistory(names.slot2Id, "ajudante", weight);
+      });
+    });
+  });
+  var events = allSpecialEvents();
+  var allWeeks = mechanicalWeeks(events);
+  var display = mechanicalDisplayNames(allWeeks, events);
+  allWeeks.filter(function (w) {
+    return w.weekKey < monthStart;
+  }).forEach(function (week) {
+    var weight = Math.pow(0.6, monthsAgo(week.weekKey));
+    mechDaysForWeek(week).forEach(function (day) {
+      day.slots.forEach(function (slot) {
+        var shown = display[mechKey(week.id, day.key, slot.key)];
+        if (shown) addHistory(shown.brotherId, slot.aptitude, weight);
+      });
+    });
+  });
+  /* Limpa só os nomes do mês aberto, mantendo folhas e botãozinhos. */
+  weeks.forEach(function (week) {
+    week.parts.forEach(function (part) {
+      part.brotherId = null; part.brother2Id = null;
+      part.brotherBId = null; part.brotherB2Id = null;
+      part.brotherCId = null; part.brotherC2Id = null;
+    });
+  });
+  syncNames();
+  var filled = 0, blank = 0;
+  weeks.forEach(function (week) {
+    var mechUsage = {};
+    mechDaysForWeek(week).forEach(function (day) {
+      day.slots.forEach(function (slot) {
+        if (!isMechWeekendDay(day.key) &&
+            isMechPrayerSlot(slot.key)) return;
+        var shown = display[mechKey(week.id, day.key, slot.key)];
+        if (shown) mechUsage[shown.brotherId] = true;
+      });
+    });
+    var usedWeek = {};
+    Object.keys(mechUsage).forEach(function (id) {
+      usedWeek[id] = true;
+    });
+    var presidentId = null;
+    week.parts.forEach(function (part) {
+      var slots = part.section === "faca" ? [1, 2] : [1];
+      slots.forEach(function (slot) {
+        var otherSex = null;
+        if (part.section === "faca") {
+          var otherId = slot === 1 ? part.brother2Id : part.brotherId;
+          var other = otherId != null ? brotherById(otherId) : null;
+          if (other) otherSex = other.sexo;
+        }
+        var fn = slot === 2 ? "ajudante" : part.eligibility;
+        var candidates = eligibleBrothers(part, otherSex, presidentId)
+          .filter(function (b) {
+            if (part.partKey === "oracao-inicial" ||
+                part.partKey === "oracao-final") {
+              var otherPrayer = null;
+              week.parts.forEach(function (p) {
+                if (p.partKey === (part.partKey === "oracao-inicial"
+                  ? "oracao-final" : "oracao-inicial"))
+                  otherPrayer = p;
+              });
+              if (otherPrayer && otherPrayer.brotherId === b.id)
+                return false;
+            }
+            return true;
+          })
+          .sort(function (a, b) {
+            function score(person) {
+              var h = history[person.id] ||
+                { total: 0, functions: {} };
+              var value = (h.functions[fn] || 0) * 3 + h.total;
+              if (usedWeek[person.id] &&
+                  part.eligibility !== "oracao") value += 1000;
+              return value;
+            }
+            return score(a) - score(b) ||
+              String(a.name).localeCompare(String(b.name), "pt-BR");
+          });
+        var chosen = candidates[0] || null;
+        if (!chosen) { blank++; return; }
+        setRoomName(part, "salao-principal", slot, chosen.id);
+        if (part.partKey === "presidente") presidentId = chosen.id;
+        usedWeek[chosen.id] = true;
+        addHistory(chosen.id, fn, 2);
+        filled++;
+      });
+    });
+  });
+  ui.nvmc.confirmAutoMonth = null;
+  ui.nvmc.openSlot = null;
+  ui.nvmc.autoNotice = "Designação automática pronta: " + filled +
+    " nomes colocados" + (blank
+      ? ", " + blank + " campinho(s) em branco por falta de quem " +
+        "pode fazer" : "") +
+    ". É rascunho editável: toque em qualquer nome para trocar " +
+    "ou deixar em branco.";
+  mutateAndSave();
+}
 function renderNvmc() {
   var nvmc = ui.nvmc;
   var html = "<h1>Nossa Vida e Ministério Cristão</h1>" +
@@ -4192,7 +4716,7 @@ function renderNvmc() {
     "sua cor — as de janeiro a abril já montadas e as seguintes colocadas " +
     "manualmente, olhando a apostila no site. Toque num mês para ver as " +
     "reuniões dele e numa reunião para ver a folha" +
-    (canEdit()
+    (canEditNvmc()
       ? "; na folha, toque num campinho para escolher o nome: a lista mostra " +
         "só quem pode fazer aquela parte, em vermelho no topo quem já foi " +
         "designado, só como aviso, e em verde depois quem ainda não " +
@@ -4207,7 +4731,9 @@ function renderNvmc() {
     '<a class="btn small" href="' + APOSTILA_NO_SITE_URL +
     '" target="_blank" rel="noreferrer" ' +
     'aria-label="Apostila no site. Toque para abrir a página oficial das apostilas no jw.org, numa aba nova, procurar a semana e depois colocar aqui manualmente.">Apostila no site ↗</a>' +
-    (canEdit()
+    '<button type="button" class="btn small" id="year-count-btn" ' +
+    'aria-expanded="' + nvmc.showYearCount + '">Contagem do ano</button>' +
+    (canEditNvmc()
       ? '<button type="button" class="btn small" id="manual-btn" ' +
         'aria-expanded="' + nvmc.showManual + '" aria-label="' +
         (nvmc.showManual
@@ -4221,6 +4747,8 @@ function renderNvmc() {
     renderRules();
   if (nvmc.manualNotice)
     html += '<p role="status" class="okbox mt">' + esc(nvmc.manualNotice) + "</p>";
+  if (nvmc.autoNotice)
+    html += '<p role="status" class="okbox mt">' + esc(nvmc.autoNotice) + "</p>";
   if (nvmc.error)
     html += '<p role="alert" class="errorbox">' + esc(nvmc.error) + "</p>";
   if (!sheetWeeks().length) {
@@ -4250,6 +4778,14 @@ function renderNvmc() {
        visualização também há o botão de baixar. */
     var monthS89Count = s89MonthSlips(weeks).length;
     html += '<p class="no-print rowflex" style="margin:.75rem 0 0">' +
+      (canEditNvmc()
+        ? '<button type="button" class="btn small primary" ' +
+          'data-auto-month="' + esc(month.key) + '" aria-label="' +
+          "Designação automática de " + esc(month.label) +
+          ": preenche o mês olhando os meses anteriores, em " +
+          'rodízio, como rascunho editável">Designação automática' +
+          "</button>"
+        : "") +
       '<button type="button" class="btn small" data-preview-month="' +
       esc(month.key) + '" aria-label="Visualizar todas as reuniões de ' +
       esc(month.label) + ' na tela, uma folha A4 por reunião, na ordem, ' +
@@ -4362,7 +4898,7 @@ function renderSheet(month, week, ordinal) {
       : "Imprimir S-89-T preenchido da semana de " + week.label + ": " +
         slips + " papelzinhos preenchidos, seis por folha A4") +
     '">Imprimir S-89-T preenchido' + (slips > 0 ? " (" + slips + ")" : "") + "</button>";
-  if (canEdit()) {
+  if (canEditNvmc()) {
     html += '<button type="button" class="btn small" id="clear-week"' +
       (weekHasPlacedInfo(week) ? "" : " disabled") + ">Limpar " + esc(ordinal) +
       "</button>";
@@ -4412,7 +4948,7 @@ function nameField(part, entry) {
     (entry.person ? ", " + entry.person.toLowerCase() : "");
   var inner = (entry.person
     ? '<span class="role">' + esc(entry.person) + "</span>" : "");
-  if (!canEdit()) {
+  if (!canEditNvmc()) {
     return '<div class="namefield">' + inner +
       '<span class="namestatic' + (entry.brotherName ? " filled" : "") + '">' +
       esc(entry.brotherName || "Em branco") + "</span></div>";
@@ -4453,7 +4989,7 @@ function renderPart(week, part) {
       var names = roomNames(part, room);
       var hasNames = names.slot1Id != null || names.slot2Id != null;
       html += '<p class="room">' + esc(roomLabel(room));
-      if (canEdit() && room !== "salao-principal") {
+      if (canEditNvmc() && room !== "salao-principal") {
         if (ui.nvmc.confirmRemoveRoom === part.id + "|" + room) {
           html += ' <span class="small-text">Tirar a ' + esc(roomLabel(room)) +
             (hasNames ? " e os nomes designados nela" : "") + "?</span> " +
@@ -4471,7 +5007,7 @@ function renderPart(week, part) {
       });
       html += "</div>";
     });
-    if (canEdit()) {
+    if (canEditNvmc()) {
       html += '<div class="parttools no-print">';
       ["sala-b", "sala-c"].forEach(function (room) {
         if (!extraRoomOpen(part, room)) {
@@ -4513,7 +5049,7 @@ function renderPart(week, part) {
   }
   /* Parte de um nome só já mostrou o campinho do lado direito do
      título, no cabeçalho da parte; embaixo não repete. */
-  if (canEdit() && ui.nvmc.openSlot && ui.nvmc.openSlot.partId === part.id)
+  if (canEditNvmc() && ui.nvmc.openSlot && ui.nvmc.openSlot.partId === part.id)
     html += renderPicker(week, part);
   return html + "</div>";
 }
@@ -4577,6 +5113,13 @@ function renderPicker(week, part) {
                 ? "Nenhum irmão pode fazer esta parte ainda. Tique a etiqueta “" + aptitudeLabel(part.eligibility) + "” em azul num irmão, no Cadastro de Privilégios."
                 : "Ninguém cadastrado pode fazer esta parte ainda. Tique a etiqueta “" + aptitudeLabel(part.eligibility) + "” em azul no Cadastro de Privilégios.";
   var inMeeting = inMeetingIds(week);
+  var usageWeek = weekUsage(week, { kind: "nvmc", partId: part.id,
+    slot: open.slot, room: open.room });
+  shown = shown.slice().sort(function (a, b) {
+    var au = usageWeek[a.brother.id] ? 1 : 0;
+    var bu = usageWeek[b.brother.id] ? 1 : 0;
+    return au - bu;
+  });
   var html = '<div class="picker no-print"><p><b>' +
     esc((partHasRoom(part) ? roomLabel(open.room) +
       (entry.person ? " · " + entry.person : "") + " — quem"
@@ -4606,19 +5149,27 @@ function renderPicker(week, part) {
       'prioridade. <span class="c-green">Verde</span>, depois: ainda não foi ' +
       "designado, e é a prioridade na sequência alfabética. Quando todos " +
       "ficarem vermelhos, o rodízio zera e todos voltam a ficar verdes. " +
-      '<span class="c-blue">Azul</span>: já foi escolhido nesta reunião.</p>' +
+      '<span class="c-blue">Azul</span>: já foi escolhido nesta reunião. ' +
+      "Quem ainda não foi usado nesta semana — nem aqui nem na " +
+      "Designação Mecânica — vem primeiro; quem já está nela vem no " +
+      "fim, marcado <b>já nesta semana</b>, e escolher essa pessoa " +
+      "pede confirmação dizendo onde ela já está.</p>" +
       '<div class="picknames">';
     shown.forEach(function (e) {
       var inM = !!inMeeting[e.brother.id];
+      var jaSemana = !!usageWeek[e.brother.id];
       var selected = entry.brotherId === e.brother.id;
       var cls = selected ? "selected" : inM ? "blue" : e.alreadyUsed ? "red" : "green";
       html += '<button type="button" class="pickname ' + cls + '" data-pick="' +
         esc(e.brother.id) + '" aria-pressed="' + selected + '" aria-label="Escolher ' +
         esc(e.brother.name) + " para " + esc(partAssignmentLabel(part, open.slot, open.room)) +
-        (inM ? ". Já foi escolhido nesta reunião."
+        (jaSemana
+          ? ". Já nesta semana: " + usageWeek[e.brother.id].join("; ") + "."
+          : inM ? ". Já foi escolhido nesta reunião."
           : e.alreadyUsed ? ". Já foi designado nesta parte neste rodízio."
           : ". Ainda não foi designado neste rodízio.") + '">' +
-        esc(e.brother.name) + "</button>";
+        esc(e.brother.name) +
+        (jaSemana ? " — já nesta semana" : "") + "</button>";
     });
     html += "</div>";
   } else {
@@ -4676,21 +5227,15 @@ function handleChoose(partId, brotherId, slot, room) {
     assignName(partId, brotherId, slot, room);
     return;
   }
-  var otherParts = [];
-  week.parts.forEach(function (part) {
-    if (part.eligibility === "oracao") return;
-    ROOMS.forEach(function (r) {
-      var names = roomNames(part, r.key);
-      var entries = [{ slot: 1, room: r.key, brotherId: names.slot1Id }];
-      if (part.section === "faca")
-        entries.push({ slot: 2, room: r.key, brotherId: names.slot2Id });
-      entries.forEach(function (entry) {
-        if (part.id === partId && entry.slot === slot && entry.room === room) return;
-        if (entry.brotherId === brotherId)
-          otherParts.push(partAssignmentLabel(part, entry.slot, entry.room));
-      });
+  /* Já está nesta semana, aqui ou na Designação Mecânica: avisa
+     onde ele já está e pede Sim/Não antes de salvar (oração com
+     outra parte continua sem pergunta, como combinado). */
+  var otherParts = weekUsageWhere(week, brotherId,
+    { kind: "nvmc", partId: partId, slot: slot, room: room })
+    .filter(function (where) {
+      return where.indexOf("Oração inicial") !== 0 &&
+        where.indexOf("Oração final") !== 0;
     });
-  });
   if (otherParts.length) {
     var chosen = brotherById(brotherId);
     ui.nvmc.pendingRepeat = {
@@ -4718,12 +5263,28 @@ function wireNvmc() {
   var nvmc = ui.nvmc;
   var rules = $("#rules-btn");
   if (rules) rules.onclick = function () { nvmc.showRules = !nvmc.showRules; render(); };
+  var yearCountBtn = $("#year-count-btn");
+  if (yearCountBtn) yearCountBtn.onclick = function () {
+    nvmc.showYearCount = !nvmc.showYearCount; render();
+  };
+  Array.prototype.forEach.call(
+    document.querySelectorAll("[data-auto-month]"), function (btn) {
+      btn.onclick = function () {
+        var key = btn.getAttribute("data-auto-month");
+        nvmc.autoNotice = "";
+        if (monthHasNames(monthWeeks(key))) {
+          nvmc.confirmAutoMonth = key; render();
+        } else {
+          autoDesignateMonth(key);
+        }
+      };
+    });
   /* Semana manual: só quem pode editar. Digitar só guarda no
      formulário, sem redesenhar a tela; trocar o tipo da parte, a
      data, acrescentar ou tirar parte redesenha mantendo o que já
      foi digitado. */
   var manualBtn = $("#manual-btn");
-  if (manualBtn && canEdit()) manualBtn.onclick = function () {
+  if (manualBtn && canEditNvmc()) manualBtn.onclick = function () {
     nvmc.showManual = !nvmc.showManual;
     if (nvmc.showManual) manualForm();
     render();
@@ -4731,7 +5292,7 @@ function wireNvmc() {
     if (form) form.scrollIntoView({ behavior: "smooth", block: "nearest" });
   };
   var manualFormEl = $("#manual-form");
-  if (manualFormEl && canEdit()) {
+  if (manualFormEl && canEditNvmc()) {
     var f = manualForm();
     manualFormEl.addEventListener("submit", function (e) {
       e.preventDefault();
@@ -4888,7 +5449,7 @@ function wireNvmc() {
   if (s89Open) s89Open.onclick = function () { nvmc.showS89 = true; render(); };
   var clearBtn = $("#clear-week");
   if (clearBtn) clearBtn.onclick = function () { nvmc.confirmClearWeek = true; render(); };
-  if (!week || !canEdit()) return;
+  if (!week || !canEditNvmc()) return;
   Array.prototype.forEach.call(document.querySelectorAll("[data-slot]"),
     function (btn) {
       btn.onclick = function () {
@@ -5042,9 +5603,10 @@ function renderModals() {
     html += '<div class="modal-back" data-modal-back="repeat">' +
       '<div class="modal" role="alertdialog" aria-modal="true" ' +
       'aria-labelledby="repete-titulo"><h2 id="repete-titulo">Você tem certeza?</h2>' +
-      "<p>Esse irmão já está participando de uma parte nesta reunião: <b>" +
+      "<p>Esse irmão já está nesta semana: <b>" +
       esc(pr.brotherName) + "</b> já está em " + esc(pr.otherParts.join("; ")) +
-      ". Deseja adicioná-lo também nesta parte?</p>" +
+      ". Repetir na mesma semana é para ser bem raro. " +
+      "Deseja adicioná-lo também nesta parte?</p>" +
       '<div class="rowflex"><button type="button" class="btn primary" id="repeat-yes">Sim</button>' +
       '<button type="button" class="btn" id="repeat-no">Não</button></div></div></div>';
   }
@@ -5077,6 +5639,37 @@ function renderModals() {
       "Sim, limpar</button>" +
       '<button type="button" class="btn" id="clear-no">Não, manter</button></div></div></div>';
   }
+  html += renderYearCount();
+  if (nvmc.confirmAutoMonth) {
+    var autoMonth = meetingMonth(nvmc.confirmAutoMonth);
+    html += '<div class="modal-back" data-modal-back="automonth">' +
+      '<div class="modal" role="alertdialog" aria-modal="true" ' +
+      'aria-labelledby="auto-titulo"><h2 id="auto-titulo">' +
+      "Refazer " + esc(autoMonth.label) + "?</h2>" +
+      "<p>Este mês já tem nomes designados. A designação " +
+      "automática vai <b>trocar os nomes deste mês</b> por um " +
+      "rascunho novo, olhando os meses anteriores. Depois dá " +
+      "para trocar ou limpar qualquer nome, como hoje. " +
+      "Deseja refazer?</p>" +
+      '<div class="rowflex"><button type="button" ' +
+      'class="btn primary" id="auto-yes">Sim, refazer</button>' +
+      '<button type="button" class="btn" id="auto-no">Não</button>' +
+      "</div></div></div>";
+  }
+  if (nvmc.confirmDeleteYear) {
+    html += '<div class="modal-back" data-modal-back="deleteyear">' +
+      '<div class="modal" role="alertdialog" aria-modal="true" ' +
+      'aria-labelledby="apagar-ano-titulo"><h2 id="apagar-ano-titulo">' +
+      "Apagar designações de " + esc(nvmc.confirmDeleteYear) +
+      "?</h2><p>Isso apaga as folhas e os nomes da Designação " +
+      "Mecânica de <b>" + esc(nvmc.confirmDeleteYear) +
+      "</b>. O Cadastro de Privilégios e os outros anos ficam. " +
+      "Não tem volta pelo aplicativo.</p>" +
+      '<div class="rowflex"><button type="button" ' +
+      'class="btn danger" id="delete-year-yes">Sim, apagar</button>' +
+      '<button type="button" class="btn" id="delete-year-no">' +
+      "Não, manter</button></div></div></div>";
+  }
   if (nvmc.showPrint && week && month) html += renderPrintPreview(month, week);
   if (nvmc.showS89 && week) html += renderS89Preview(week);
   if (nvmc.monthPreview && month)
@@ -5094,6 +5687,9 @@ function wireModals() {
         if (kind === "repeat") nvmc.pendingRepeat = null;
         if (kind === "prayer") nvmc.prayerBlocked = null;
         if (kind === "clear") nvmc.confirmClearWeek = false;
+        if (kind === "yearcount") nvmc.showYearCount = false;
+        if (kind === "automonth") nvmc.confirmAutoMonth = null;
+        if (kind === "deleteyear") nvmc.confirmDeleteYear = null;
         render();
       });
     });
@@ -5116,6 +5712,40 @@ function wireModals() {
   };
   var clearNo = $("#clear-no");
   if (clearNo) { clearNo.onclick = function () { nvmc.confirmClearWeek = false; render(); }; clearNo.focus(); }
+  var yearCountClose = $("#year-count-close");
+  if (yearCountClose) yearCountClose.onclick = function () {
+    nvmc.showYearCount = false; render();
+  };
+  Array.prototype.forEach.call(
+    document.querySelectorAll("[data-year-count]"), function (btn) {
+      btn.onclick = function () {
+        nvmc.yearCountYear = btn.getAttribute("data-year-count");
+        render();
+      };
+    });
+  Array.prototype.forEach.call(
+    document.querySelectorAll("[data-delete-year]"), function (btn) {
+      btn.onclick = function () {
+        nvmc.confirmDeleteYear = btn.getAttribute("data-delete-year");
+        render();
+      };
+    });
+  var deleteYearYes = $("#delete-year-yes");
+  if (deleteYearYes) deleteYearYes.onclick = function () {
+    deleteYearDesignations(nvmc.confirmDeleteYear);
+  };
+  var deleteYearNo = $("#delete-year-no");
+  if (deleteYearNo) deleteYearNo.onclick = function () {
+    nvmc.confirmDeleteYear = null; render();
+  };
+  var autoYes = $("#auto-yes");
+  if (autoYes) autoYes.onclick = function () {
+    autoDesignateMonth(nvmc.confirmAutoMonth);
+  };
+  var autoNo = $("#auto-no");
+  if (autoNo) autoNo.onclick = function () {
+    nvmc.confirmAutoMonth = null; render();
+  };
   var printClose = $("#print-close");
   if (printClose) printClose.onclick = function () { nvmc.showPrint = false; render(); };
   var printDownload = $("#print-download");

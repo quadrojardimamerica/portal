@@ -1,5 +1,19 @@
-var CACHE = "portal-designacoes-v12";
-self.addEventListener("install", function (e) { self.skipWaiting(); });
+var CACHE = "portal-designacoes-v13";
+/* Sem internet depois de aberto/instalado (Camargo, 26/12/2026):
+   guarda o aplicativo inteiro na instalação e abre dele quando a
+   rede falha. Os dados e o que foi mexido sem subir ficam no
+   aparelho (localStorage da página) e sincronizam quando a
+   internet voltar. */
+var ARQUIVOS = ["./", "index.html", "manifest.webmanifest",
+  "assets/S-38_T.pdf", "assets/pwa/icone-192.png",
+  "assets/pwa/icone-512.png"];
+self.addEventListener("install", function (e) {
+  e.waitUntil(caches.open(CACHE).then(function (c) {
+    return c.addAll(ARQUIVOS);
+  }).catch(function () {}).then(function () {
+    return self.skipWaiting();
+  }));
+});
 self.addEventListener("activate", function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
     return Promise.all(ks.filter(function (k) { return k !== CACHE; })
@@ -16,5 +30,9 @@ self.addEventListener("fetch", function (e) {
       caches.open(CACHE).then(function (c) { c.put(e.request, copia); });
     }
     return r;
-  }).catch(function () { return caches.match(e.request); }));
+  }).catch(function () {
+    return caches.match(e.request).then(function (hit) {
+      return hit || caches.match("index.html");
+    });
+  }));
 });
