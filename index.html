@@ -591,7 +591,7 @@ var ui = {
     showRules: false, error: "", confirmClearWeek: false,
     confirmClearPartId: null, confirmRemoveRoom: null,
     pendingRepeat: null, prayerBlocked: null,
-    showPrint: false, showS89: false,
+    showPrint: false, showS89: false, monthPreview: null,
     showManual: false, manualNotice: "", manual: null },
   cal: { year: 2027, month: null, formOpen: false, editingId: null,
     form: null, error: "", confirmDeleteId: null },
@@ -3857,7 +3857,12 @@ function renderRules() {
     "reunião do meio de semana, sem o intervalo da semana. " +
     "O arquivo baixa já com o nome " +
     "<strong>S-89-T</strong> seguido do mês, tipo " +
-    "<strong>S-89-T fevereiro.pdf</strong>.</li>" +
+    "<strong>S-89-T fevereiro.pdf</strong>. Ao lado de cada botão de " +
+    "baixar há o de <strong>visualizar</strong> — <strong>Visualizar " +
+    "todas as reuniões do mês</strong> e <strong>Visualizar todas as " +
+    "S-89-T do mês</strong> — que mostra o mesmo conteúdo na tela, " +
+    "sem baixar nada, para conferir se está tudo certo antes; dentro " +
+    "da visualização também há o botão de baixar.</li>" +
     "<li><strong>Ordem da folha:</strong> Presidente e Oração inicial no " +
     "começo, depois as partes da reunião, e a Oração final por último, depois " +
     "do Estudo bíblico de congregação.</li>" +
@@ -4238,9 +4243,18 @@ function renderNvmc() {
        reunião. Sai um PDF único, com uma folha A4 por reunião do
        mês, na ordem, com os nomes designados. Junto dele, o botão
        de baixar todas as S-89-T já preenchidas do mês num PDF só,
-       com as mesmas regras dos papelzinhos de cada semana. */
+       com as mesmas regras dos papelzinhos de cada semana. Ao lado
+       de cada botão de baixar, o de visualizar mostra o mesmo
+       conteúdo na tela, sem baixar, para conferir se está tudo
+       certo antes de baixar (Camargo, 26/12/2026); dentro da
+       visualização também há o botão de baixar. */
     var monthS89Count = s89MonthSlips(weeks).length;
     html += '<p class="no-print rowflex" style="margin:.75rem 0 0">' +
+      '<button type="button" class="btn small" data-preview-month="' +
+      esc(month.key) + '" aria-label="Visualizar todas as reuniões de ' +
+      esc(month.label) + ' na tela, uma folha A4 por reunião, na ordem, ' +
+      'com os nomes designados, para conferir antes de baixar">' +
+      "Visualizar todas as reuniões do mês</button>" +
       '<button type="button" class="btn small" data-download-month="' +
       esc(month.key) + '" aria-label="Baixar todas as reuniões de ' +
       esc(month.label) + ' num PDF só, com uma folha A4 por reunião, ' +
@@ -4258,6 +4272,20 @@ function renderNvmc() {
           " papelzinhos preenchidos, seis por folha A4, na ordem das " +
           "reuniões") + '">' +
       "Baixar todas as S-89-T do mês" +
+      (monthS89Count > 0 ? " (" + monthS89Count + ")" : "") +
+      "</button>" +
+      '<button type="button" class="btn small" data-preview-s89-month="' +
+      esc(month.key) + '"' + (monthS89Count === 0 ? " disabled" : "") +
+      ' aria-label="' + esc(monthS89Count === 0
+        ? "Visualizar todas as S-89-T de " + month.label +
+          ": nenhuma ainda. Designe nomes na Leitura da Bíblia e em " +
+          "Faça Seu Melhor no Ministério, com o S-89-T ativado. " +
+          "Ancião ou servo ministerial não recebe S-89-T."
+        : "Visualizar todas as S-89-T já preenchidas de " + month.label +
+          " na tela: " + monthS89Count +
+          " papelzinhos preenchidos, seis por folha A4, na ordem das " +
+          "reuniões, para conferir antes de baixar") + '">' +
+      "Visualizar todas as S-89-T do mês" +
       (monthS89Count > 0 ? " (" + monthS89Count + ")" : "") +
       "</button></p>";
     html += '<div class="meetings" role="group" aria-label="Reuniões de ' +
@@ -4801,6 +4829,7 @@ function wireNvmc() {
         var k = btn.getAttribute("data-month");
         nvmc.monthKey = nvmc.monthKey === k ? null : k;
         nvmc.weekKey = null; nvmc.openSlot = null;
+        nvmc.monthPreview = null;
         render();
       };
     });
@@ -4824,6 +4853,22 @@ function wireNvmc() {
         var month = null;
         meetingMonths().forEach(function (m) { if (m.key === key) month = m; });
         if (month) downloadMeetingMonthPdf(month, monthWeeks(key));
+      };
+    });
+  Array.prototype.forEach.call(
+    document.querySelectorAll("[data-preview-month]"),
+    function (btn) {
+      btn.onclick = function () {
+        nvmc.monthPreview = "reunioes";
+        render();
+      };
+    });
+  Array.prototype.forEach.call(
+    document.querySelectorAll("[data-preview-s89-month]"),
+    function (btn) {
+      btn.onclick = function () {
+        nvmc.monthPreview = "s89";
+        render();
       };
     });
   Array.prototype.forEach.call(
@@ -5034,6 +5079,9 @@ function renderModals() {
   }
   if (nvmc.showPrint && week && month) html += renderPrintPreview(month, week);
   if (nvmc.showS89 && week) html += renderS89Preview(week);
+  if (nvmc.monthPreview && month)
+    html += renderMonthPreview(month, monthWeeks(month.key),
+      nvmc.monthPreview);
   return html;
 }
 function wireModals() {
@@ -5082,6 +5130,19 @@ function wireModals() {
     var week = openWeek();
     if (week) downloadS89Pdf(week);
   };
+  var monthPreviewClose = $("#month-preview-close");
+  if (monthPreviewClose) monthPreviewClose.onclick = function () {
+    nvmc.monthPreview = null; render();
+  };
+  var monthPreviewDownload = $("#month-preview-download");
+  if (monthPreviewDownload) monthPreviewDownload.onclick = function () {
+    var month = openMonth();
+    if (!month) return;
+    if (nvmc.monthPreview === "s89")
+      downloadS89MonthPdf(month, monthWeeks(month.key));
+    else
+      downloadMeetingMonthPdf(month, monthWeeks(month.key));
+  };
 }
 
 /* ----- impressão da folha A4 e papelzinhos S-89-T -----
@@ -5116,6 +5177,53 @@ function renderPrintPreview(month, week) {
     '<button type="button" class="btn" id="print-close">Fechar</button>' +
     "<p>Uma folha A4 só, com os nomes escolhidos. Baixe o PDF e imprima.</p></div>" +
     '<div class="printwrap">' + renderPrintSheet(month, week) + "</div></div>";
+}
+/* Visualizar o mês inteiro na tela antes de baixar (Camargo,
+   26/12/2026): o mesmo conteúdo do PDF do mês — uma folha A4 por
+   reunião, na ordem, ou os papelzinhos S-89-T seis por folha —
+   mostrado sem baixar nada, para conferir se está tudo certo; se
+   estiver, o botão de baixar fica dentro da própria visualização.
+   Reaproveita renderPrintSheet e renderS89Slip, as mesmas listas
+   das prévias de cada semana. */
+function renderMonthPreview(month, weeks, kind) {
+  var sorted = weeks.slice().sort(function (a, b) {
+    return a.weekKey < b.weekKey ? -1 : a.weekKey > b.weekKey ? 1 : 0;
+  });
+  var isS89 = kind === "s89";
+  var slips = isS89 ? s89MonthSlips(sorted) : [];
+  var html = '<div class="overlay" role="dialog" aria-modal="true" ' +
+    'aria-label="' + esc(isS89
+      ? "Visualização de todas as S-89-T de " + month.label
+      : "Visualização de todas as reuniões de " + month.label) + '">' +
+    '<div class="overlay-bar">' +
+    '<button type="button" class="btn primary" id="month-preview-download">' +
+    esc(isS89 ? "Baixar todas as S-89-T do mês"
+      : "Baixar todas as reuniões do mês") + "</button>" +
+    '<button type="button" class="btn" id="month-preview-close">Fechar</button>' +
+    "<p>" + esc(isS89
+      ? slips.length + " papelzinhos S-89-T preenchidos de " + month.label +
+        ", seis por folha A4, na ordem das reuniões. Confira na tela e, " +
+        "se estiver tudo certo, baixe o PDF."
+      : sorted.length + " reuniões de " + month.label +
+        ", uma folha A4 por reunião, na ordem, com os nomes designados. " +
+        "Confira na tela e, se estiver tudo certo, baixe o PDF.") +
+    "</p></div>";
+  if (isS89) {
+    for (var start = 0; start < slips.length; start += 6) {
+      html += '<div class="printwrap"><div class="s89grid" aria-label="Folha A4 ' +
+        (start / 6 + 1) + ' do S-89-T preenchido de ' + esc(month.label) + '">';
+      slips.slice(start, start + 6).forEach(function (slip) {
+        html += renderS89Slip(slip);
+      });
+      html += "</div></div>";
+    }
+  } else {
+    sorted.forEach(function (week) {
+      html += '<div class="printwrap">' +
+        renderPrintSheet(month, week) + "</div>";
+    });
+  }
+  return html + "</div>";
 }
 function renderPrintSheet(month, week) {
   var extraGroups = 0;
