@@ -496,6 +496,19 @@ button.clean-box[aria-pressed="true"]{outline:3px solid var(--accent);
 .clean-preview .clean-box{display:flex;flex-direction:column}
 .clean-preview .clean-grid{grid-template-columns:1fr 1fr}
 .clean-preview .clean-days{flex:1}
+/* Folha de dois meses juntos (Camargo, 26/12/2026): a tela segue
+   mês a mês e os botões manuais juntam o par numa folha A4 só. */
+.clean-pair-month{background:#d9d9d9;border-radius:.7rem;padding:.45rem;
+  margin-top:.8rem;text-align:center;font-weight:800;
+  text-transform:uppercase;letter-spacing:.03em}
+.clean-sheet-pair .clean-grid{gap:.65rem;margin-top:.65rem}
+.clean-sheet-pair .clean-box h2{padding:.42rem .4rem;font-size:.88rem}
+.clean-sheet-pair .clean-days{padding:.55rem .7rem 0;line-height:1.3}
+.clean-sheet-pair .clean-days div+div{margin-top:.3rem}
+.clean-sheet-pair .clean-cong{padding:.4rem .7rem 0;font-size:.9rem}
+.clean-sheet-pair .clean-group{margin:.5rem;padding:.5rem .65rem;
+  font-size:1rem}
+.clean-preview-pair .mechsheet{aspect-ratio:auto}
 .picklist{display:flex;flex-direction:column;gap:.5rem;margin-top:1rem}
 .pickperson{display:flex;align-items:center;justify-content:space-between;gap:.8rem;
   width:100%;text-align:left;border:1px solid var(--border);background:var(--surface);
@@ -684,8 +697,8 @@ var ui = {
     confirmRedoMonth: null, confirmClearMonth: null,
     confirmClearStep: null, notice: "" },
   clean: { monthKey: null, weekKey: null, showRules: false,
-    showPreview: false, messageKey: null, messageDraft: "",
-    notice: "" }
+    showPreview: false, previewPair: false, messageKey: null,
+    messageDraft: "", notice: "" }
 };
 var installPrompt = null;
 var dataVersion = 0;
@@ -4383,7 +4396,10 @@ function wireMecanica() {
    acompanham os avisos. Na folha e no PDF, semana de assembleia
    ou congresso mostra só o nome do evento em vermelho, sem o
    texto explicativo de que não há limpeza e de que o grupo não
-   perde a vez (Camargo, 26/12/2026). */
+   perde a vez (Camargo, 26/12/2026). A tela continua mês a
+   mês; botões manuais visualizam e baixam a folha de dois
+   meses juntos, no par do mês escolhido (janeiro e fevereiro,
+   março e abril e assim por diante), numa página A4 só. */
 var CLEAN_WEEKLY_OURS_2027 = {
   "2027-02": true, "2027-06": true, "2027-10": true
 };
@@ -4542,7 +4558,8 @@ function renderCleaningRules() {
     "semana.</li>" +
     "<li><strong>Mês da semana:</strong> a semana conta como do " +
     "mês em que ela começa, na segunda-feira, mesmo terminando " +
-    "no mês seguinte. Cada folha é de um mês.</li>" +
+    "no mês seguinte. A tela é mês a mês; a folha de dois " +
+    "meses junta o par numa página só.</li>" +
     '<li><strong>Semana de <span class="event-red">assembleia' +
     '</span> ou de <span class="event-red">congresso</span>:' +
     "</strong> como não tem reunião, não tem limpeza — e o grupo " +
@@ -4563,10 +4580,69 @@ function renderCleaningRules() {
     "<li><strong>Folha e mensagem:</strong> <strong>Visualizar " +
     "folha do mês</strong> mostra a folha na tela e " +
     "<strong>Baixar folha do mês</strong> baixa o PDF A4 para " +
-    "imprimir. A mensagem de WhatsApp para o superintendente do " +
+    "imprimir. Os botões manuais <strong>Visualizar folha de " +
+    "dois meses</strong> e <strong>Baixar folha de dois " +
+    "meses</strong> juntam o mês escolhido com o outro mês do " +
+    "par (janeiro e fevereiro, março e abril e assim por " +
+    "diante) numa folha A4 só. A mensagem de WhatsApp para o " +
+    "superintendente do " +
     "grupo já vem escrita e pode ser editada antes de enviar " +
     "ou copiar.</li>" +
     "</ul></div>";
+}
+function cleanPairMonths(monthKey) {
+  var bits = String(monthKey || "2027-01").split("-");
+  var year = Number(bits[0]) || 2027;
+  var month = Number(bits[1]) || 1;
+  var first = month % 2 === 1 ? month : month - 1;
+  return [first, first + 1].map(function (m) {
+    return meetingMonth(year + "-" + ("0" + m).slice(-2));
+  });
+}
+function cleanMonthName(month) {
+  var m = Number(String(month.key).split("-")[1]) || 1;
+  return MONTH_NAMES[m - 1] || "";
+}
+function cleanPairLabel(pair) {
+  var year = String(pair[0].key).split("-")[0];
+  return cleanMonthName(pair[0]) + " e " +
+    cleanMonthName(pair[1]).toLowerCase() + " de " + year;
+}
+function renderCleaningBox(entry, index, forPrint) {
+  var heading = "Semana " + (index + 1);
+  var days;
+  if (entry.wholeWeek)
+    days = '<div class="clean-days"><span class="event-red">' +
+      esc(entry.event.mechanicalLabel) + "</span></div>";
+  else if (entry.celebration)
+    days = '<div class="clean-days"><span class="event-red">' +
+      "Celebração</span><div>Domingo, " +
+      esc(cleanLongDate(entry.sundayKey)) + "</div></div>";
+  else
+    days = '<div class="clean-days"><div>Quinta-feira, ' +
+      esc(cleanLongDate(entry.thursdayKey)) +
+      "</div><div>Domingo, " +
+      esc(cleanLongDate(entry.sundayKey)) + "</div></div>";
+  var inner = "<h2>" + esc(heading) + "</h2>" + days +
+    (entry.weeklyNote
+      ? '<div class="clean-cong">' + esc(entry.weeklyNote) +
+        "<br>" + esc(CLEAN_WEEKLY_DATE_NOTE) + "</div>"
+      : "") +
+    (entry.wholeWeek
+      ? ""
+      : '<div class="clean-group">Grupo ' + entry.group +
+          " · " + esc(entry.superintendent) +
+          "<small>Superintendente do grupo</small></div>") +
+    (entry.manual && !forPrint
+      ? '<span class="clean-manual">trocado à mão</span>' : "");
+  if (canEdit() && !entry.wholeWeek && !forPrint)
+    return '<button type="button" class="clean-box" ' +
+      'data-clean-week="' + esc(entry.weekKey) +
+      '" aria-pressed="' + (ui.clean.weekKey === entry.weekKey) +
+      '" aria-label="' + esc(heading + ", Grupo " + entry.group +
+        ". Toque para trocar o grupo ou preparar a mensagem.") +
+      '">' + inner + "</button>";
+  return '<div class="clean-box">' + inner + "</div>";
 }
 function renderCleaningSheet(month, entries, forPrint) {
   /* Folha do mês no mesmo modelo do visual (Camargo,
@@ -4583,44 +4659,38 @@ function renderCleaningSheet(month, entries, forPrint) {
         esc(cleanQuarterlyNote(month.key)) + "</p>" : "") +
     '<div class="clean-grid">';
   entries.forEach(function (entry, index) {
-    var heading = "Semana " + (index + 1);
-    var days;
-    if (entry.wholeWeek)
-      days = '<div class="clean-days"><span class="event-red">' +
-        esc(entry.event.mechanicalLabel) + "</span></div>";
-    else if (entry.celebration)
-      days = '<div class="clean-days"><span class="event-red">' +
-        "Celebração</span><div>Domingo, " +
-        esc(cleanLongDate(entry.sundayKey)) + "</div></div>";
-    else
-      days = '<div class="clean-days"><div>Quinta-feira, ' +
-        esc(cleanLongDate(entry.thursdayKey)) +
-        "</div><div>Domingo, " +
-        esc(cleanLongDate(entry.sundayKey)) + "</div></div>";
-    var inner = "<h2>" + esc(heading) + "</h2>" + days +
-      (entry.weeklyNote
-        ? '<div class="clean-cong">' + esc(entry.weeklyNote) +
-          "<br>" + esc(CLEAN_WEEKLY_DATE_NOTE) + "</div>"
-        : "") +
-      (entry.wholeWeek
-        ? ""
-        : '<div class="clean-group">Grupo ' + entry.group +
-            " · " + esc(entry.superintendent) +
-            "<small>Superintendente do grupo</small></div>") +
-      (entry.manual && !forPrint
-        ? '<span class="clean-manual">trocado à mão</span>' : "");
-    if (canEdit() && !entry.wholeWeek && !forPrint)
-      html += '<button type="button" class="clean-box" ' +
-        'data-clean-week="' + esc(entry.weekKey) +
-        '" aria-pressed="' + (ui.clean.weekKey === entry.weekKey) +
-        '" aria-label="' + esc(heading + ", Grupo " + entry.group +
-          ". Toque para trocar o grupo ou preparar a mensagem.") +
-        '">' + inner + "</button>";
-    else
-      html += '<div class="clean-box">' + inner + "</div>";
+    html += renderCleaningBox(entry, index, forPrint);
   });
   html += "</div>" +
     '<p style="text-align:center;color:#666;margin:1.1rem 0 0">' +
+    "Congregação Jardim América - Salão do Reino das " +
+    "Testemunhas de Jeová</p></article>";
+  return html;
+}
+function renderCleaningPairSheet(pair) {
+  /* Folha de dois meses juntos (Camargo, 26/12/2026), por botão
+     manual: mesmo modelo de caixinhas, um mês depois do outro,
+     sem botão de WhatsApp dentro da folha. */
+  var html = '<article class="mechsheet clean-sheet-pair" ' +
+    'aria-label="Escala de limpeza congregacional de ' +
+    esc(cleanPairLabel(pair)) + '">' +
+    '<div class="mech-title">Congregação Jardim América - ' +
+    "Escala Limpeza Congregacional</div>" +
+    '<div class="mech-month">Meses: ' +
+    esc(cleanPairLabel(pair)) + "</div>";
+  pair.forEach(function (month) {
+    html += '<div class="clean-pair-month">' + esc(month.label) +
+      "</div>" +
+      (cleanQuarterlyNote(month.key)
+        ? '<p class="clean-note">' +
+          esc(cleanQuarterlyNote(month.key)) + "</p>" : "") +
+      '<div class="clean-grid">';
+    cleaningMonthEntries(month.key).forEach(function (entry, index) {
+      html += renderCleaningBox(entry, index, true);
+    });
+    html += "</div>";
+  });
+  html += '<p style="text-align:center;color:#666;margin:1.1rem 0 0">' +
     "Congregação Jardim América - Salão do Reino das " +
     "Testemunhas de Jeová</p></article>";
   return html;
@@ -4639,6 +4709,8 @@ function renderLimpeza() {
     clean.monthKey = selectedMonth.key;
   }
   var entries = cleaningMonthEntries(selectedMonth.key);
+  var pair = cleanPairMonths(selectedMonth.key);
+  var pairLabel = cleanPairLabel(pair);
   var selected = null;
   entries.forEach(function (e) {
     if (e.weekKey === clean.weekKey) selected = e;
@@ -4678,7 +4750,16 @@ function renderLimpeza() {
     '<button type="button" class="btn primary" id="clean-pdf-btn" ' +
     'aria-label="Baixar folha de limpeza de ' +
     esc(selectedMonth.label) +
-    ' em PDF A4, para imprimir">Baixar folha do mês</button></div>';
+    ' em PDF A4, para imprimir">Baixar folha do mês</button>' +
+    '<button type="button" class="btn" id="clean-preview-pair-btn" ' +
+    'aria-label="Visualizar folha de limpeza de ' +
+    esc(pairLabel) + ' na tela">Visualizar folha de dois ' +
+    'meses</button>' +
+    '<button type="button" class="btn primary" ' +
+    'id="clean-pdf-pair-btn" aria-label="Baixar folha de ' +
+    'limpeza de ' + esc(pairLabel) +
+    ' em PDF A4, para imprimir">Baixar folha de dois ' +
+    'meses</button></div>';
   if (clean.notice)
     html += '<p role="status" class="okbox mt">' +
       esc(clean.notice) + "</p>";
@@ -4754,21 +4835,28 @@ function renderLimpeza() {
     }
     html += "</section>";
   }
-  if (clean.showPreview)
+  if (clean.showPreview) {
+    var previewPair = !!clean.previewPair;
+    var previewLabel = previewPair ? pairLabel : selectedMonth.label;
     html += '<div class="overlay" role="dialog" aria-modal="true" ' +
       'aria-label="Visualização da folha de limpeza de ' +
-      esc(selectedMonth.label) + '">' +
+      esc(previewLabel) + '">' +
       '<div class="overlay-bar">' +
       '<button type="button" class="btn primary" ' +
-      'id="clean-preview-download">Baixar folha do mês</button>' +
+      'id="clean-preview-download">' +
+      (previewPair ? "Baixar folha de dois meses"
+        : "Baixar folha do mês") + "</button>" +
       '<button type="button" class="btn" id="clean-preview-close">' +
       "Fechar</button>" +
-      "<p>Folha de limpeza de " + esc(selectedMonth.label) +
+      "<p>Folha de limpeza de " + esc(previewLabel) +
       ", uma página A4, igual ao PDF. Confira na tela e, se " +
       "estiver tudo certo, baixe.</p></div>" +
-      '<div class="printwrap clean-preview">' +
-      renderCleaningSheet(selectedMonth, entries, true) +
+      '<div class="printwrap clean-preview' +
+      (previewPair ? " clean-preview-pair" : "") + '">' +
+      (previewPair ? renderCleaningPairSheet(pair)
+        : renderCleaningSheet(selectedMonth, entries, true)) +
       "</div></div>";
+  }
   return html;
 }
 function wireLimpeza() {
@@ -4783,6 +4871,7 @@ function wireLimpeza() {
       btn.onclick = function () {
         clean.monthKey = btn.getAttribute("data-clean-month");
         clean.weekKey = null; clean.showPreview = false;
+        clean.previewPair = false;
         clean.notice = "";
         render();
       };
@@ -4791,18 +4880,29 @@ function wireLimpeza() {
     var month = meetingMonth(clean.monthKey);
     downloadCleaningPdf(month, cleaningMonthEntries(month.key));
   }
+  function downloadPair() {
+    downloadCleaningPairPdf(cleanPairMonths(clean.monthKey));
+  }
   var pdfBtn = $("#clean-pdf-btn");
   if (pdfBtn) pdfBtn.onclick = download;
+  var pdfPairBtn = $("#clean-pdf-pair-btn");
+  if (pdfPairBtn) pdfPairBtn.onclick = downloadPair;
   var previewBtn = $("#clean-preview-btn");
   if (previewBtn) previewBtn.onclick = function () {
-    clean.showPreview = true; render();
+    clean.previewPair = false; clean.showPreview = true; render();
+  };
+  var previewPairBtn = $("#clean-preview-pair-btn");
+  if (previewPairBtn) previewPairBtn.onclick = function () {
+    clean.previewPair = true; clean.showPreview = true; render();
   };
   var previewClose = $("#clean-preview-close");
   if (previewClose) previewClose.onclick = function () {
-    clean.showPreview = false; render();
+    clean.showPreview = false; clean.previewPair = false; render();
   };
   var previewDownload = $("#clean-preview-download");
-  if (previewDownload) previewDownload.onclick = download;
+  if (previewDownload) previewDownload.onclick = function () {
+    if (clean.previewPair) downloadPair(); else download();
+  };
   Array.prototype.forEach.call(
     document.querySelectorAll("[data-clean-week]"),
     function (btn) {
@@ -4874,11 +4974,22 @@ function wireLimpeza() {
     } else done(false);
   };
 }
-/* PDF da folha de limpeza do mês (Camargo, 26/12/2026): uma
-   página A4, modelo da foto dele no formato arredondado da
-   Designação Mecânica. Assembleia, congresso e Celebração em
-   vermelho. */
+/* PDF da folha de limpeza (Camargo, 26/12/2026): uma página
+   A4, modelo da foto dele no formato arredondado da Designação
+   Mecânica. Assembleia, congresso e Celebração em vermelho.
+   Botões manuais baixam a folha de um mês ou a de dois meses
+   juntos, no par do mês escolhido. */
 function downloadCleaningPdf(month, entries) {
+  downloadCleaningPdfMonths([{ month: month, entries: entries }]);
+}
+function downloadCleaningPairPdf(pair) {
+  downloadCleaningPdfMonths(pair.map(function (month) {
+    return { month: month,
+      entries: cleaningMonthEntries(month.key) };
+  }));
+}
+function downloadCleaningPdfMonths(sections) {
+  var pairMode = sections.length > 1;
   var ops = [];
   var margin = 34;
   var contentWidth = A4_WIDTH - margin * 2;
@@ -4894,100 +5005,168 @@ function downloadCleaningPdf(month, entries) {
     return width <= maxWidth ? size
       : Math.max(7.2, size * maxWidth / width);
   }
-  ops.push({ kind: "rounded-rect", x: margin, y: 34,
-    width: contentWidth, height: 42, radius: 13,
+  ops.push({ kind: "rounded-rect", x: margin, y: 30,
+    width: contentWidth, height: 38, radius: 13,
     color: "#2f2f2f" });
   var title = "CONGREGAÇÃO JARDIM AMÉRICA - ESCALA LIMPEZA " +
     "CONGREGACIONAL";
-  text(title, A4_WIDTH / 2, 34 + (42 - 11.6) / 2,
+  text(title, A4_WIDTH / 2, 30 + (38 - 11.6) / 2,
     fittedSize(title, 11.6, true, contentWidth - 36), true,
     "#ffffff", "center");
-  ops.push({ kind: "rounded-rect", x: margin, y: 86,
-    width: contentWidth, height: 34, radius: 12,
+  ops.push({ kind: "rounded-rect", x: margin, y: 76,
+    width: contentWidth, height: 32, radius: 12,
     color: "#d9d9d9" });
-  var monthTitle = "MÊS: " + month.label.toUpperCase();
-  text(monthTitle, A4_WIDTH / 2, 86 + (34 - 13.5) / 2,
-    fittedSize(monthTitle, 13.5, true, contentWidth - 36), true,
+  var subtitle = pairMode
+    ? "MÊSES: " + cleanPairLabel(sections.map(function (sec) {
+        return sec.month;
+      })).toUpperCase()
+    : "MÊS: " + sections[0].month.label.toUpperCase();
+  text(subtitle, A4_WIDTH / 2, 76 + (32 - 13.5) / 2,
+    fittedSize(subtitle, 13.5, true, contentWidth - 36), true,
     "#1f1f1f", "center");
-  var quarterlyNote = cleanQuarterlyNote(month.key);
-  if (quarterlyNote)
-    text(quarterlyNote, A4_WIDTH / 2, 126,
-      fittedSize(quarterlyNote, 12, true, contentWidth - 36), true,
-      "#1d4ed8", "center");
-  var top = quarterlyNote ? 152 : 134, footerTop = 800, rowGap = 14;
-  var rows = Math.max(Math.ceil(entries.length / 2), 1);
-  var boxHeight = (footerTop - 16 - top - rowGap * (rows - 1)) / rows;
-  var headerHeight = 30;
-  entries.forEach(function (entry, index) {
-    var boxX = margin + (index % 2) * (columnWidth + columnGap);
-    var boxY = top + Math.floor(index / 2) * (boxHeight + rowGap);
-    ops.push({ kind: "rounded-rect", x: boxX, y: boxY,
-      width: columnWidth, height: boxHeight, radius: 11,
-      color: "#ffffff" });
-    ops.push({ kind: "clip-rounded", x: boxX, y: boxY,
-      width: columnWidth, height: boxHeight, radius: 11 });
-    ops.push({ kind: "rect", x: boxX, y: boxY,
-      width: columnWidth, height: headerHeight, color: "#555555" });
-    ops.push({ kind: "restore-clip" });
-    ops.push({ kind: "box", x: boxX, y: boxY, width: columnWidth,
-      height: boxHeight, color: "#777777", lineWidth: 0.9,
-      radius: 11 });
-    /* Título do quadrinho só Semana 1, 2, 3, 4..., sem datas,
-       igual à tela e à folha (Camargo, 26/12/2026). */
-    var heading = "Semana " + (index + 1);
-    text(heading, boxX + columnWidth / 2,
-      boxY + (headerHeight - 11.5) / 2,
-      fittedSize(heading, 11.5, true, columnWidth - 18), true,
-      "#ffffff", "center");
-    /* Caixinha igual ao visual: datas, grupo e superintendente,
-       sem botão de WhatsApp e sem "limpeza depois da reunião". */
-    var lineY = boxY + headerHeight + 16;
-    function boxLine(value, size, bold, color) {
-      text(value, boxX + 16, lineY,
-        fittedSize(value, size, bold, columnWidth - 32), bold,
-        color, "left");
-      lineY += size + 9;
+  var footerTop = 808, rowGap = pairMode ? 10 : 14;
+  var sectionGap = pairMode ? 12 : 0;
+  var headingHeights = sections.map(function (sec) {
+    var h = pairMode ? 30 : 0;
+    if (cleanQuarterlyNote(sec.month.key)) h += 20;
+    return h;
+  });
+  var totalRows = 0, headingsHeight = 0;
+  sections.forEach(function (sec, i) {
+    totalRows += Math.max(Math.ceil(sec.entries.length / 2), 1);
+    headingsHeight += headingHeights[i];
+  });
+  var top = 116;
+  var boxHeight = (footerTop - 16 - top - headingsHeight -
+    sectionGap * (sections.length - 1) -
+    rowGap * Math.max(totalRows - sections.length, 0)) /
+    Math.max(totalRows, 1);
+  var cursorY = top;
+  sections.forEach(function (sec, sectionIndex) {
+    if (pairMode) {
+      ops.push({ kind: "rounded-rect", x: margin, y: cursorY,
+        width: contentWidth, height: 24, radius: 9,
+        color: "#d9d9d9" });
+      var monthTitle = sec.month.label.toUpperCase();
+      text(monthTitle, A4_WIDTH / 2, cursorY + (24 - 12) / 2,
+        fittedSize(monthTitle, 12, true, contentWidth - 36), true,
+        "#1f1f1f", "center");
+      cursorY += 30;
     }
-    if (entry.wholeWeek) {
-      boxLine(entry.event.mechanicalLabel, 15, true,
-        SPECIAL_EVENT_RED);
-    } else {
-      if (entry.celebration)
-        boxLine("Celebração", 12.5, true, SPECIAL_EVENT_RED);
-      else
-        boxLine("Quinta-feira, " + cleanLongDate(entry.thursdayKey),
-          12.5, true, "#1f1f1f");
-      boxLine("Domingo, " + cleanLongDate(entry.sundayKey),
-        12.5, true, "#1f1f1f");
-      if (entry.weeklyNote) {
-        boxLine(entry.weeklyNote, 11.5, true, SPECIAL_EVENT_RED);
-        boxLine(CLEAN_WEEKLY_DATE_NOTE, 10.5, true,
-          SPECIAL_EVENT_RED);
+    var quarterlyNote = cleanQuarterlyNote(sec.month.key);
+    if (quarterlyNote) {
+      text(quarterlyNote, A4_WIDTH / 2, cursorY - 2,
+        fittedSize(quarterlyNote, 12, true, contentWidth - 36),
+        true, "#1d4ed8", "center");
+      cursorY += 20;
+    }
+    var rows = Math.max(Math.ceil(sec.entries.length / 2), 1);
+    sec.entries.forEach(function (entry, index) {
+      var boxX = margin +
+        (index % 2) * (columnWidth + columnGap);
+      var boxY = cursorY +
+        Math.floor(index / 2) * (boxHeight + rowGap);
+      var headerHeight = pairMode ? 22 : 30;
+      ops.push({ kind: "rounded-rect", x: boxX, y: boxY,
+        width: columnWidth, height: boxHeight, radius: 11,
+        color: "#ffffff" });
+      ops.push({ kind: "clip-rounded", x: boxX, y: boxY,
+        width: columnWidth, height: boxHeight, radius: 11 });
+      ops.push({ kind: "rect", x: boxX, y: boxY,
+        width: columnWidth, height: headerHeight,
+        color: "#555555" });
+      ops.push({ kind: "restore-clip" });
+      ops.push({ kind: "box", x: boxX, y: boxY,
+        width: columnWidth, height: boxHeight, color: "#777777",
+        lineWidth: 0.9, radius: 11 });
+      /* Título do quadrinho só Semana 1, 2, 3, 4..., sem datas,
+         igual à tela e à folha (Camargo, 26/12/2026). */
+      var heading = "Semana " + (index + 1);
+      var headingSize = pairMode ? 10.5 : 11.5;
+      text(heading, boxX + columnWidth / 2,
+        boxY + (headerHeight - headingSize) / 2,
+        fittedSize(heading, headingSize, true, columnWidth - 18),
+        true, "#ffffff", "center");
+      /* Caixinha igual ao visual: datas, grupo e superintendente,
+         sem botão de WhatsApp e sem "limpeza depois da reunião".
+         Na folha de dois meses as linhas ficam mais juntinhas
+         para os dois meses caberem numa página A4 só. */
+      var lineY = boxY + headerHeight + (pairMode ? 6 : 16);
+      function boxLine(value, size, bold, color) {
+        text(value, boxX + 16, lineY,
+          fittedSize(value, size, bold, columnWidth - 32), bold,
+          color, "left");
+        lineY += size + (pairMode ? 3 : 9);
       }
-      var pillY = boxHeight - 62;
-      ops.push({ kind: "rounded-rect", x: boxX + 12,
-        y: boxY + pillY, width: columnWidth - 24, height: 50,
-        radius: 10, color: "#eeeeee" });
-      ops.push({ kind: "box", x: boxX + 12, y: boxY + pillY,
-        width: columnWidth - 24, height: 50, color: "#d4d4d4",
-        lineWidth: 0.8, radius: 10 });
-      var groupLine = "Grupo " + entry.group + " · " +
-        entry.superintendent;
-      text(groupLine, boxX + 24, boxY + pillY + 9,
-        fittedSize(groupLine, 13, true, columnWidth - 48), true,
-        "#1f1f1f", "left");
-      text("Superintendente do grupo", boxX + 24,
-        boxY + pillY + 29, 10.5, false, "#555555", "left");
-    }
+      if (entry.wholeWeek) {
+        boxLine(entry.event.mechanicalLabel, pairMode ? 13 : 15,
+          true, SPECIAL_EVENT_RED);
+      } else {
+        var dateSize = pairMode ? 10.5 : 12.5;
+        if (pairMode) {
+          boxLine(entry.celebration
+            ? "Celebração · Domingo, " +
+              cleanLongDate(entry.sundayKey)
+            : "Quinta-feira, " +
+              cleanLongDate(entry.thursdayKey) + " · Domingo, " +
+              cleanLongDate(entry.sundayKey),
+            dateSize, true,
+            entry.celebration ? SPECIAL_EVENT_RED : "#1f1f1f");
+        } else if (entry.celebration) {
+          boxLine("Celebração", dateSize, true, SPECIAL_EVENT_RED);
+          boxLine("Domingo, " + cleanLongDate(entry.sundayKey),
+            dateSize, true, "#1f1f1f");
+        } else {
+          boxLine("Quinta-feira, " +
+            cleanLongDate(entry.thursdayKey), dateSize, true,
+            "#1f1f1f");
+          boxLine("Domingo, " + cleanLongDate(entry.sundayKey),
+            dateSize, true, "#1f1f1f");
+        }
+        if (entry.weeklyNote) {
+          if (pairMode)
+            boxLine(entry.weeklyNote + " · " +
+              CLEAN_WEEKLY_DATE_NOTE, 8.8, true,
+              SPECIAL_EVENT_RED);
+          else {
+            boxLine(entry.weeklyNote, 11.5, true,
+              SPECIAL_EVENT_RED);
+            boxLine(CLEAN_WEEKLY_DATE_NOTE, 10.5, true,
+              SPECIAL_EVENT_RED);
+          }
+        }
+        var pillHeight = pairMode ? 38 : 50;
+        var pillY = boxHeight - pillHeight - (pairMode ? 6 : 12);
+        ops.push({ kind: "rounded-rect", x: boxX + 12,
+          y: boxY + pillY, width: columnWidth - 24,
+          height: pillHeight, radius: 10, color: "#eeeeee" });
+        ops.push({ kind: "box", x: boxX + 12, y: boxY + pillY,
+          width: columnWidth - 24, height: pillHeight,
+          color: "#d4d4d4", lineWidth: 0.8, radius: 10 });
+        var groupLine = "Grupo " + entry.group + " · " +
+          entry.superintendent;
+        text(groupLine, boxX + 24,
+          boxY + pillY + (pairMode ? 6 : 9),
+          fittedSize(groupLine, pairMode ? 11.5 : 13, true,
+            columnWidth - 48), true, "#1f1f1f", "left");
+        text("Superintendente do grupo", boxX + 24,
+          boxY + pillY + (pairMode ? 21 : 29),
+          pairMode ? 9 : 10.5, false, "#555555", "left");
+      }
+    });
+    cursorY += rows * boxHeight + (rows - 1) * rowGap;
+    if (sectionIndex < sections.length - 1) cursorY += sectionGap;
   });
   text("Congregação Jardim América - Salão do Reino das " +
     "Testemunhas de Jeová", A4_WIDTH / 2, footerTop,
     fittedSize("Congregação Jardim América - Salão do Reino das " +
       "Testemunhas de Jeová", 10.5, false, contentWidth), false,
     "#555555", "center");
+  var fileMonths = sections.map(function (sec) {
+    return monthNameLower(sec.month.key);
+  }).join("-e-");
   downloadPdfBytes(pdfBytesFromPages([ops]),
-    "escala-limpeza-congregacional-" + monthNameLower(month.key) +
-    ".pdf");
+    "escala-limpeza-congregacional-" + fileMonths + ".pdf");
 }
 
 function renderRules() {
