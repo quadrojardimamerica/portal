@@ -477,7 +477,8 @@ button.clean-box[aria-pressed="true"]{outline:3px solid var(--accent);
 .clean-days .event-red{color:#c00000}
 /* Aviso da limpeza semanal em vermelho (Camargo, 26/12/2026):
    naquela semana há mais uma limpeza além das de quinta e
-   domingo. O aviso trimestral fica só a frase, sem data. */
+   domingo, e o superintendente do grupo avisará a data.
+   O aviso trimestral fica só a frase, sem data. */
 .clean-cong{color:#c00000;font-weight:800;padding:.6rem .9rem 0;
   text-align:left}
 .clean-note{text-align:center;color:#1d4ed8;font-weight:800;
@@ -4372,19 +4373,25 @@ function wireMecanica() {
    grupos o ano inteiro. A escala entre congregações entra só
    como informação adicional quando é a Jardim América: limpeza
    semanal em fevereiro, junho e outubro de 2027, com aviso em
-   vermelho no quadrinho, e limpeza trimestral de abril a junho
+   vermelho no quadrinho e a frase "O superintendente do grupo
+   avisará a data.", e limpeza trimestral de abril a junho
    de 2027, com aviso no início do mês só com a frase "Limpeza
    trimestral — Jardim América neste trimestre", sem data e sem
    aguardando ninguém (o dia quem decide é o irmão Adriano).
    Nenhum mês fica sem grupo e nome de
    outra congregação não aparece. Folha e mensagem de WhatsApp
-   acompanham os avisos. */
+   acompanham os avisos. Na folha e no PDF, semana de assembleia
+   ou congresso mostra só o nome do evento em vermelho, sem o
+   texto explicativo de que não há limpeza e de que o grupo não
+   perde a vez (Camargo, 26/12/2026). */
 var CLEAN_WEEKLY_OURS_2027 = {
   "2027-02": true, "2027-06": true, "2027-10": true
 };
 var CLEAN_QUARTERLY_OURS_2027 = {
   "2027-04": true, "2027-05": true, "2027-06": true
 };
+var CLEAN_WEEKLY_DATE_NOTE =
+  "O superintendente do grupo avisará a data.";
 function cleanWeeklyNote(monthKey) {
   return CLEAN_WEEKLY_OURS_2027[monthKey]
     ? "Limpeza semanal — Jardim América"
@@ -4526,7 +4533,9 @@ function renderCleaningRules() {
     "<li><strong>Informação adicional:</strong> em " +
     "<strong>fevereiro, junho e outubro de 2027</strong>, o " +
     'quadrinho também avisa <strong class="event-red">Limpeza ' +
-    "semanal — Jardim América</strong>, em vermelho. De " +
+    "semanal — Jardim América</strong>, em vermelho, com a " +
+    "frase <strong>O superintendente do grupo avisará a " +
+    "data.</strong> De " +
     "<strong>abril a junho de 2027</strong>, " +
     "o início do mês avisa a <strong>limpeza trimestral</strong> " +
     "da Jardim América. Esses avisos não mudam o grupo da " +
@@ -4578,10 +4587,7 @@ function renderCleaningSheet(month, entries, forPrint) {
     var days;
     if (entry.wholeWeek)
       days = '<div class="clean-days"><span class="event-red">' +
-        esc(entry.event.mechanicalLabel) + "</span> — sem " +
-        "limpeza nesta semana; o " +
-        esc(cleanGroupLabel(entry.autoGroup).toLowerCase()) +
-        " passa para a semana seguinte</div>";
+        esc(entry.event.mechanicalLabel) + "</span></div>";
     else if (entry.celebration)
       days = '<div class="clean-days"><span class="event-red">' +
         "Celebração</span><div>Domingo, " +
@@ -4594,7 +4600,7 @@ function renderCleaningSheet(month, entries, forPrint) {
     var inner = "<h2>" + esc(heading) + "</h2>" + days +
       (entry.weeklyNote
         ? '<div class="clean-cong">' + esc(entry.weeklyNote) +
-          "</div>"
+          "<br>" + esc(CLEAN_WEEKLY_DATE_NOTE) + "</div>"
         : "") +
       (entry.wholeWeek
         ? ""
@@ -4698,7 +4704,8 @@ function renderLimpeza() {
         (selected.weeklyNote
           ? '<p class="clean-note clean-note-weekly" ' +
             'style="text-align:left">' +
-            esc(selected.weeklyNote) + "</p>" : "") +
+            esc(selected.weeklyNote) + "<br>" +
+            esc(CLEAN_WEEKLY_DATE_NOTE) + "</p>" : "") +
         (selected.quarterlyNote
           ? '<p class="clean-note" style="text-align:left">' +
             esc(selected.quarterlyNote) + "</p>" : "");
@@ -4944,13 +4951,6 @@ function downloadCleaningPdf(month, entries) {
     if (entry.wholeWeek) {
       boxLine(entry.event.mechanicalLabel, 15, true,
         SPECIAL_EVENT_RED);
-      wrapText("Sem limpeza nesta semana; o " +
-          cleanGroupLabel(entry.autoGroup).toLowerCase() +
-          " passa para a semana seguinte", 11, false,
-          columnWidth - 32)
-        .forEach(function (line) {
-          boxLine(line, 11, false, SPECIAL_EVENT_RED);
-        });
     } else {
       if (entry.celebration)
         boxLine("Celebração", 12.5, true, SPECIAL_EVENT_RED);
@@ -4959,8 +4959,11 @@ function downloadCleaningPdf(month, entries) {
           12.5, true, "#1f1f1f");
       boxLine("Domingo, " + cleanLongDate(entry.sundayKey),
         12.5, true, "#1f1f1f");
-      if (entry.weeklyNote)
+      if (entry.weeklyNote) {
         boxLine(entry.weeklyNote, 11.5, true, SPECIAL_EVENT_RED);
+        boxLine(CLEAN_WEEKLY_DATE_NOTE, 10.5, true,
+          SPECIAL_EVENT_RED);
+      }
       var pillY = boxHeight - 62;
       ops.push({ kind: "rounded-rect", x: boxX + 12,
         y: boxY + pillY, width: columnWidth - 24, height: 50,
