@@ -630,6 +630,7 @@ var ui = {
     showManual: false, manualNotice: "", manual: null,
     showYearCount: false, yearCountYear: null,
     confirmAutoMonth: null, confirmAutoStep: null, autoNotice: "",
+    confirmClearMonth: null, confirmClearMonthStep: null,
     confirmDeleteYear: null },
   cal: { year: 2027, month: null, formOpen: false, editingId: null,
     form: null, error: "", confirmDeleteId: null },
@@ -4301,6 +4302,14 @@ function renderRules() {
     "de Faça Seu Melhor no Ministério há o botãozinho <strong>Limpar esta " +
     "parte</strong>, para desmarcar só o irmão ou irmã e o ajudante daquela " +
     "parte, destravando a lista do outro sexo.</li>" +
+    "<li><strong>Limpar o mês inteiro:</strong> ao abrir o mês, junto " +
+    "dos botões Visualizar/Baixar e Refazer, há o botão discreto " +
+    "<strong>Limpar o mês inteiro</strong>, para apagar <strong>todos os " +
+    "nomes designados só daquele mês</strong> de uma vez, com " +
+    "<strong>confirmação duas vezes</strong> dizendo quantos nomes serão " +
+    "apagados e que <strong>não tem volta</strong>. Não apaga o Cadastro " +
+    "nem os outros meses; depois de limpar, o mês volta a mostrar o " +
+    "botão grande <strong>Designação automática</strong>.</li>" +
     "<li><strong>Baixar todas as reuniões do mês:</strong> ao abrir o " +
     "mês, antes das reuniões semanais, há um botão discreto com esse " +
     "nome. Ele baixa um <strong>PDF único</strong>, com uma " +
@@ -4801,6 +4810,31 @@ function deleteYearDesignations(year) {
 function monthHasNames(weeks) {
   return weeks.some(function (w) { return sheetCounts(w).filled > 0; });
 }
+function monthNameCount(weeks) {
+  return weeks.reduce(function (sum, w) {
+    return sum + sheetCounts(w).filled;
+  }, 0);
+}
+/* Limpar o mês inteiro (Camargo, 26/12/2026): botão discreto
+   junto de Visualizar/Baixar e Refazer, confirmação duas vezes
+   dizendo quantos nomes e sem volta; limpa só aquele mês, sem
+   tocar nos outros nem no Cadastro. Depois o mês volta a
+   mostrar o botão grande Designação automática. */
+function clearMonth(monthKey) {
+  if (!canEditNvmc() || !data) return;
+  var weeks = monthWeeks(monthKey);
+  if (!weeks.length) return;
+  var count = monthNameCount(weeks);
+  weeks.forEach(clearWeek);
+  ui.nvmc.confirmClearMonth = null;
+  ui.nvmc.confirmClearMonthStep = null;
+  ui.nvmc.openSlot = null;
+  var month = meetingMonth(monthKey);
+  ui.nvmc.autoNotice = (month ? month.label : "Mês") +
+    " limpo: " + count + " nome(s) apagado(s). O mês voltou a " +
+    "ficar vazio, pronto para designar de novo.";
+  mutateAndSave();
+}
 function autoDesignateMonth(monthKey, onlyEmpty) {
   if (!canEditNvmc() || !data) return;
   var weeks = monthWeeks(monthKey);
@@ -5083,6 +5117,14 @@ function renderNvmc() {
           ": mês já designado; pede confirmação duas vezes e " +
           'oferece preencher só os campinhos vazios">' +
           "Refazer designação automática</button>"
+        : "") +
+      (canEditNvmc() && monthDesignated
+        ? '<button type="button" class="btn tiny" ' +
+          'data-clear-month="' + esc(month.key) + '" aria-label="' +
+          "Limpar o mês inteiro de " + esc(month.label) +
+          ": apaga todos os nomes designados só deste mês, com " +
+          'confirmação duas vezes e sem volta">' +
+          "Limpar o mês inteiro</button>"
         : "") +
       "</p>";
     html += '<div class="meetings" role="group" aria-label="Reuniões de ' +
@@ -5574,6 +5616,15 @@ function wireNvmc() {
         render();
       };
     });
+  Array.prototype.forEach.call(
+    document.querySelectorAll("[data-clear-month]"), function (btn) {
+      btn.onclick = function () {
+        nvmc.autoNotice = "";
+        nvmc.confirmClearMonth = btn.getAttribute("data-clear-month");
+        nvmc.confirmClearMonthStep = "limpar1";
+        render();
+      };
+    });
   /* Semana manual: só quem pode editar. Digitar só guarda no
      formulário, sem redesenhar a tela; trocar o tipo da parte, a
      data, acrescentar ou tirar parte redesenha mantendo o que já
@@ -5935,6 +5986,40 @@ function renderModals() {
       '<button type="button" class="btn" id="clear-no">Não, manter</button></div></div></div>';
   }
   html += renderYearCount();
+  if (nvmc.confirmClearMonth) {
+    var clearMonthInfo = meetingMonth(nvmc.confirmClearMonth);
+    var clearCount = monthNameCount(
+      monthWeeks(nvmc.confirmClearMonth));
+    var clearStep = nvmc.confirmClearMonthStep || "limpar1";
+    html += '<div class="modal-back" data-modal-back="clearmonth">' +
+      '<div class="modal" role="alertdialog" aria-modal="true" ' +
+      'aria-labelledby="limpar-mes-titulo">';
+    if (clearStep === "limpar1") {
+      html += '<h2 id="limpar-mes-titulo">Limpar ' +
+        esc(clearMonthInfo.label) + " inteiro?</h2>" +
+        "<p>Isso apaga <b>todos os " + clearCount +
+        " nomes designados</b> de <b>" + esc(clearMonthInfo.label) +
+        "</b>, em todas as reuniões do mês. Os outros meses e o " +
+        "Cadastro de Privilégios não são apagados.</p>" +
+        '<div class="rowflex"><button type="button" ' +
+        'class="btn danger" id="clear-month-next">' +
+        "Sim, limpar o mês inteiro</button>" +
+        '<button type="button" class="btn" id="clear-month-no">' +
+        "Não, manter</button></div>";
+    } else {
+      html += '<h2 id="limpar-mes-titulo">Tem certeza mesmo?</h2>' +
+        "<p>Limpar <b>" + esc(clearMonthInfo.label) +
+        "</b> apaga os <b>" + clearCount +
+        " nomes</b> designados deste mês. <b>Não tem volta</b> " +
+        "pelo aplicativo. Tem certeza mesmo?</p>" +
+        '<div class="rowflex"><button type="button" ' +
+        'class="btn danger" id="clear-month-yes">' +
+        "Sim, limpar tudo</button>" +
+        '<button type="button" class="btn" id="clear-month-no">' +
+        "Não, manter</button></div>";
+    }
+    html += "</div></div>";
+  }
   if (nvmc.confirmAutoMonth) {
     var autoMonth = meetingMonth(nvmc.confirmAutoMonth);
     var autoStep = nvmc.confirmAutoStep || "novo";
@@ -6012,6 +6097,7 @@ function wireModals() {
         if (kind === "clear") nvmc.confirmClearWeek = false;
         if (kind === "yearcount") nvmc.showYearCount = false;
         if (kind === "automonth") { nvmc.confirmAutoMonth = null; nvmc.confirmAutoStep = null; }
+        if (kind === "clearmonth") { nvmc.confirmClearMonth = null; nvmc.confirmClearMonthStep = null; }
         if (kind === "deleteyear") nvmc.confirmDeleteYear = null;
         render();
       });
@@ -6061,6 +6147,20 @@ function wireModals() {
   if (deleteYearNo) deleteYearNo.onclick = function () {
     nvmc.confirmDeleteYear = null; render();
   };
+  var clearMonthNext = $("#clear-month-next");
+  if (clearMonthNext) clearMonthNext.onclick = function () {
+    nvmc.confirmClearMonthStep = "limpar2"; render();
+  };
+  var clearMonthYes = $("#clear-month-yes");
+  if (clearMonthYes) clearMonthYes.onclick = function () {
+    clearMonth(nvmc.confirmClearMonth);
+  };
+  var clearMonthNo = $("#clear-month-no");
+  if (clearMonthNo) { clearMonthNo.onclick = function () {
+    nvmc.confirmClearMonth = null;
+    nvmc.confirmClearMonthStep = null;
+    render();
+  }; clearMonthNo.focus(); }
   var autoYes = $("#auto-yes");
   if (autoYes) autoYes.onclick = function () {
     autoDesignateMonth(nvmc.confirmAutoMonth, false);
