@@ -4388,8 +4388,12 @@ function wireMecanica() {
    Semana de assembleia ou congresso não tem
    limpeza e o grupo da vez não perde a vez: passa para a semana
    seguinte e a sequência continua, ligado no Calendário de
-   Eventos Especiais. Celebração só tira a quinta: limpeza só no
-   domingo. Troca manual de grupo fica guardada em
+   Eventos Especiais. A Celebração não entra na regra da
+   Limpeza (Camargo, 26/12/2026): na semana dela a limpeza é
+   normal, quinta-feira e domingo, só com as datas, sem aviso
+   de Celebração nem de sem reunião do meio de semana — essa
+   regra é só da Designação Mecânica. Troca manual de grupo
+   fica guardada em
    data.cleaningOverrides, dentro do mesmo dados, e o botão
    Voltar ao rodízio desfaz a troca daquela semana. A folha do mês
    segue o modelo da foto de Camargo (CONGREGAÇÃO JARDIM AMÉRICA -
@@ -4497,8 +4501,6 @@ function cleaningEntries() {
       quarterlyNote: cleanQuarterlyNote(monthKey),
       event: event,
       wholeWeek: wholeWeek,
-      celebration: !!(event &&
-        event.mechanicalScope === "meio-de-semana"),
       autoGroup: autoGroup,
       group: group,
       manual: manual,
@@ -4523,20 +4525,14 @@ function cleaningDaysText(entry) {
       " — sem limpeza nesta semana; o " +
       cleanGroupLabel(entry.autoGroup).toLowerCase() +
       " passa para a semana seguinte";
-  if (entry.celebration)
-    return "Celebração — limpeza só no domingo, " +
-      cleanLongDate(entry.sundayKey);
   return "Quinta-feira, " + cleanLongDate(entry.thursdayKey) +
     ", e domingo, " + cleanLongDate(entry.sundayKey);
 }
 function cleaningMessage(entry) {
-  var when = entry.celebration
-    ? "no domingo, " + cleanFmt(entry.sundayKey, true) +
-      ", depois da reunião (na quinta-feira é a Celebração, " +
-      "sem reunião do meio de semana)"
-    : "na quinta-feira, " + cleanFmt(entry.thursdayKey, true) +
-      ", e no domingo, " + cleanFmt(entry.sundayKey, true) +
-      ", depois das reuniões";
+  var when = "na quinta-feira, " +
+    cleanFmt(entry.thursdayKey, true) +
+    ", e no domingo, " + cleanFmt(entry.sundayKey, true) +
+    ", depois das reuniões";
   return "Olá, irmão " + entry.superintendent + ". Na semana de " +
     cleanFmt(entry.weekKey) + " a " + cleanFmt(entry.sundayKey, true) +
     ", o " + cleanGroupLabel(entry.group).toLowerCase() +
@@ -4584,9 +4580,6 @@ function renderCleaningRules() {
     "da vez não perde a vez: ele passa para a semana seguinte e " +
     "a sequência continua normal. Isso é lido do Calendário de " +
     "Eventos Especiais.</li>" +
-    '<li><strong class="event-red">Celebração:</strong> só tira ' +
-    "a reunião do meio de semana, então naquela semana a " +
-    "limpeza é só no domingo, depois da reunião.</li>" +
     "<li><strong>Trocar o grupo:</strong> toque na caixinha da " +
     "semana e escolha outro grupo; a troca fica guardada. O " +
     "botão <strong>Voltar ao rodízio</strong> desfaz a troca " +
@@ -4632,10 +4625,6 @@ function renderCleaningBox(entry, index, forPrint) {
   if (entry.wholeWeek)
     days = '<div class="clean-days"><span class="event-red">' +
       esc(entry.event.mechanicalLabel) + "</span></div>";
-  else if (entry.celebration)
-    days = '<div class="clean-days"><span class="event-red">' +
-      "Celebração</span><div>Domingo, " +
-      esc(cleanLongDate(entry.sundayKey)) + "</div></div>";
   else
     days = '<div class="clean-days"><div>Quinta-feira, ' +
       esc(cleanLongDate(entry.thursdayKey)) +
@@ -5013,7 +5002,9 @@ function wireLimpeza() {
 }
 /* PDF da folha de limpeza (Camargo, 26/12/2026): uma página
    A4, modelo da foto dele no formato arredondado da Designação
-   Mecânica. Assembleia, congresso e Celebração em vermelho.
+   Mecânica. Assembleia e congresso em vermelho; a Celebração
+   não entra na Limpeza, a semana dela sai normal, só com as
+   datas de quinta-feira e domingo.
    Botões manuais baixam a folha de um mês ou a de dois meses
    juntos, no par do mês escolhido. */
 function downloadCleaningPdf(month, entries) {
@@ -5117,17 +5108,11 @@ function downloadCleaningPdfMonths(sections) {
       return;
     }
     var dateSize = pairMode ? 11 : 12.5;
-    if (entry.celebration) {
-      boxLine("Celebração", dateSize, true, SPECIAL_EVENT_RED);
-      boxLine("Domingo, " + cleanLongDate(entry.sundayKey),
-        dateSize, true, "#1f1f1f");
-    } else {
-      boxLine("Quinta-feira, " +
-        cleanLongDate(entry.thursdayKey), dateSize, true,
-        "#1f1f1f");
-      boxLine("Domingo, " + cleanLongDate(entry.sundayKey),
-        dateSize, true, "#1f1f1f");
-    }
+    boxLine("Quinta-feira, " +
+      cleanLongDate(entry.thursdayKey), dateSize, true,
+      "#1f1f1f");
+    boxLine("Domingo, " + cleanLongDate(entry.sundayKey),
+      dateSize, true, "#1f1f1f");
     if (entry.weeklyNote) {
       boxLine(entry.weeklyNote, pairMode ? 10 : 11.5, true,
         SPECIAL_EVENT_RED);
