@@ -477,6 +477,15 @@ var SUPABASE_URL = "https://cuppttijpdagjuiunrkv.supabase.co";
 var SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cHB0dGlqcGRhZ2p1aXVucmt2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2OTYwMDYsImV4cCI6MjExMzI3MjAwNn0.2JHjRg0BRxAYlGWuendNodNxOZL6ma5D_S7geSTAVrk";
 var AUTH_KEY = "portal-designacoes-auth-v1";
 var TABLE = "portal_estado";
+/* Segurança (Camargo, 26/12/2026): o irmão Adriano lê e grava só a
+   tabela dele (portal_adriano_estado: Cadastro + semanas), nunca a
+   tabela inteira. O servidor sincroniza as semanas dele para a
+   tabela do Camargo e o recorte do Camargo para a dele. */
+var TABLE_ADRIANO = "portal_adriano_estado";
+function myTable() {
+  var r = myRole();
+  return (r && r.canEditNvmc && !r.canEdit) ? TABLE_ADRIANO : TABLE;
+}
 
 var USERS = {
   "apctccjdr@gmail.com": { name: "Camargo", all: true, canEdit: true },
@@ -818,7 +827,7 @@ function syncNames() {
 }
 function upsertState(payload) {
   return ensureFresh().then(function () {
-    return sbRequest("/rest/v1/" + TABLE, {
+    return sbRequest("/rest/v1/" + myTable(), {
       method: "POST", token: session.access_token,
       prefer: "resolution=merge-duplicates,return=minimal",
       body: [{ id: "portal", dados: payload,
@@ -834,7 +843,7 @@ function fetchData() {
   }
   loading = true; dataError = ""; render();
   return ensureFresh().then(function () {
-    return sbRequest("/rest/v1/" + TABLE + "?id=eq.portal&select=dados",
+    return sbRequest("/rest/v1/" + myTable() + "?id=eq.portal&select=dados",
       { token: session.access_token });
   }).then(function (rows) {
     var dados = rows && rows[0] ? rows[0].dados : null;
@@ -905,6 +914,10 @@ function flushSave() {
   saveDirty = false;
   saveInFlight = true;
   var payload = JSON.parse(JSON.stringify(data));
+  if (myTable() === TABLE_ADRIANO) {
+    payload = { brothers: payload.brothers, weeks: payload.weeks,
+      mechanical: [], events: payload.events || [] };
+  }
   upsertState(payload).then(function () {
     saveInFlight = false;
     if (!saveDirty) clearPendingOffline();
