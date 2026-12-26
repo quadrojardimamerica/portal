@@ -469,6 +469,9 @@ button.clean-box[aria-pressed="true"]{outline:3px solid var(--accent);
 .clean-group.event{color:#c00000}
 .clean-days{color:#444;font-weight:600;padding:0 .8rem 1.25rem}
 .clean-days .event-red{color:#c00000}
+.clean-cong{color:#1d4ed8;font-weight:800;padding:0 .8rem .35rem}
+.clean-note{text-align:center;color:#1d4ed8;font-weight:800;
+  margin:.8rem 0 0}
 .clean-manual{display:inline-block;border:1px solid #b45309;color:#92400e;
   background:#fffbeb;border-radius:999px;padding:.08rem .6rem;
   font-size:.8rem;font-weight:700;margin-bottom:1rem}
@@ -4339,8 +4342,7 @@ function wireMecanica() {
    grupo por semana, rodízio entre os 5 grupos. O grupo da semana
    limpa duas vezes, depois da reunião do meio de semana
    (quinta-feira em 2027) e depois da do fim de semana (domingo).
-   O ano começa na semana de 4 a 10/01/2027 com o Grupo 2, depois
-   3, 4, 5, 1, 2... Semana de assembleia ou congresso não tem
+   Semana de assembleia ou congresso não tem
    limpeza e o grupo da vez não perde a vez: passa para a semana
    seguinte e a sequência continua, ligado no Calendário de
    Eventos Especiais. Celebração só tira a quinta: limpeza só no
@@ -4350,7 +4352,43 @@ function wireMecanica() {
    segue o modelo da foto de Camargo (CONGREGAÇÃO JARDIM AMÉRICA -
    ESCALA LIMPEZA CONGREGACIONAL, caixinhas em duas colunas com
    Semana de... e o GRUPO bem grande, rodapé do Salão do Reino),
-   no formato arredondado da Designação Mecânica. */
+   no formato arredondado da Designação Mecânica.
+   Escala entre congregações (foto de 2026, rodízio continua em
+   2027): limpeza semanal roda mês a mês Vila Industrial, Jardim
+   América, Vila Verde, Vila Nova — em 2027 a Jardim América fica
+   com fevereiro, junho e outubro, com aviso no quadrinho e grupo
+   por semana; nos outros meses o quadrinho avisa a congregação
+   responsável, sem grupo nosso. O rodízio dos grupos continua de
+   onde parou: fevereiro Grupos 1 a 4, junho começa no Grupo 5
+   (o que ficou de fora) e outubro começa no Grupo 4. Limpeza
+   trimestral roda trimestre a trimestre Vila Nova, Jardim
+   América, Vila Industrial, Vila Verde — abril a junho de 2027 é
+   da Jardim América, com aviso no início do mês. Folha e
+   mensagem de WhatsApp acompanham os avisos. */
+var CLEAN_WEEKLY_2027 = {
+  "2027-01": "Vila Industrial", "2027-02": "Jardim América",
+  "2027-03": "Vila Verde", "2027-04": "Vila Nova",
+  "2027-05": "Vila Industrial", "2027-06": "Jardim América",
+  "2027-07": "Vila Verde", "2027-08": "Vila Nova",
+  "2027-09": "Vila Industrial", "2027-10": "Jardim América",
+  "2027-11": "Vila Verde", "2027-12": "Vila Nova"
+};
+var CLEAN_QUARTERLY_2027 = {
+  "2027-01": "Vila Nova", "2027-02": "Vila Nova",
+  "2027-03": "Vila Nova", "2027-04": "Jardim América",
+  "2027-05": "Jardim América", "2027-06": "Jardim América",
+  "2027-07": "Vila Industrial", "2027-08": "Vila Industrial",
+  "2027-09": "Vila Industrial", "2027-10": "Vila Verde",
+  "2027-11": "Vila Verde", "2027-12": "Vila Verde"
+};
+function cleanWeeklyCong(monthKey) {
+  return CLEAN_WEEKLY_2027[monthKey] || null;
+}
+function cleanQuarterlyNote(monthKey) {
+  return CLEAN_QUARTERLY_2027[monthKey] === "Jardim América"
+    ? "Limpeza trimestral — Jardim América neste trimestre"
+    : null;
+}
 var CLEAN_SUPERINTENDENTS = {
   1: "Guerino Bastelli",
   2: "Rogério Balista",
@@ -4384,15 +4422,21 @@ function cleaningEntries() {
   var events = allSpecialEvents();
   var overrides = data ? data.cleaningOverrides : {};
   var entries = [];
-  var nextGroup = 2;
+  /* Fevereiro de 2027 começa no Grupo 1 (janeiro, na escala
+     anterior, foi dos Grupos 2 a 5); o rodízio só anda nos meses
+     de limpeza semanal da Jardim América. */
+  var nextGroup = 1;
   for (var monday = "2027-01-04"; monday <= "2027-12-27";
        monday = cleanAddDays(monday, 7)) {
     var event = specialEventForWeek(events, monday);
     var wholeWeek = !!(event &&
       event.mechanicalScope === "semana-toda");
+    var monthKey = monthKeyOfWeek(monday);
+    var weeklyCong = cleanWeeklyCong(monthKey);
+    var ours = weeklyCong === "Jardim América";
     var autoGroup = nextGroup;
-    var group = wholeWeek ? null : autoGroup;
-    if (!wholeWeek) nextGroup = nextGroup % 5 + 1;
+    var group = wholeWeek || !ours ? null : autoGroup;
+    if (!wholeWeek && ours) nextGroup = nextGroup % 5 + 1;
     var manual = false;
     if (group !== null && overrides[monday] >= 1 &&
         overrides[monday] <= 5) {
@@ -4403,7 +4447,10 @@ function cleaningEntries() {
       weekKey: monday,
       sundayKey: cleanAddDays(monday, 6),
       thursdayKey: cleanAddDays(monday, 3),
-      monthKey: monthKeyOfWeek(monday),
+      monthKey: monthKey,
+      weeklyCong: weeklyCong,
+      ours: ours,
+      quarterlyNote: cleanQuarterlyNote(monthKey),
       event: event,
       wholeWeek: wholeWeek,
       celebration: !!(event &&
@@ -4422,11 +4469,17 @@ function cleaningMonthEntries(monthKey) {
   });
 }
 function cleaningDaysText(entry) {
+  if (!entry.ours && !entry.wholeWeek)
+    return "Limpeza semanal neste mês é da Congregação " +
+      entry.weeklyCong + " — sem grupo nosso nesta semana";
   if (entry.wholeWeek)
     return entry.event.mechanicalLabel +
-      " — sem limpeza nesta semana; o " +
-      cleanGroupLabel(entry.autoGroup).toLowerCase() +
-      " passa para a semana seguinte";
+      " — sem limpeza nesta semana" +
+      (entry.ours
+        ? "; o " + cleanGroupLabel(entry.autoGroup).toLowerCase() +
+          " passa para a semana seguinte"
+        : "; a limpeza semanal neste mês é da Congregação " +
+          entry.weeklyCong);
   if (entry.celebration)
     return "Celebração — limpeza só no domingo, " +
       cleanFmt(entry.sundayKey) + ", depois da reunião";
@@ -4445,8 +4498,12 @@ function cleaningMessage(entry) {
   return "Olá, irmão " + entry.superintendent + ". Na semana de " +
     cleanFmt(entry.weekKey) + " a " + cleanFmt(entry.sundayKey, true) +
     ", o " + cleanGroupLabel(entry.group).toLowerCase() +
-    " está responsável pela limpeza do Salão do Reino, " + when +
-    ". Obrigado!";
+    " está responsável pela limpeza semanal do Salão do Reino " +
+    "(mês da Congregação Jardim América), " + when + "." +
+    (entry.quarterlyNote
+      ? " Lembrando: " + entry.quarterlyNote.toLowerCase() + "."
+      : "") +
+    " Obrigado!";
 }
 function renderCleaningRules() {
   if (!ui.clean.showRules) return "";
@@ -4456,9 +4513,21 @@ function renderCleaningRules() {
     "limpa duas vezes: depois da reunião do meio de semana " +
     "(quinta-feira) e depois da reunião do fim de semana " +
     "(domingo).</li>" +
-    "<li><strong>Começo do ano:</strong> a semana de 4 a " +
-    "10/01/2027 é do Grupo 2; depois Grupo 3, 4, 5, 1, 2, e " +
-    "assim o ano inteiro já vem preenchido.</li>" +
+    "<li><strong>Limpeza semanal entre congregações:</strong> " +
+    "roda mês a mês Vila Industrial, Jardim América, Vila " +
+    "Verde, Vila Nova. Em 2027 a Jardim América fica com " +
+    "<strong>fevereiro, junho e outubro</strong>: nesses meses " +
+    "o quadrinho avisa a limpeza semanal e cada semana tem um " +
+    "grupo nosso. Nos outros meses, o quadrinho avisa qual " +
+    "congregação é a responsável, sem grupo nosso.</li>" +
+    "<li><strong>Rodízio continua:</strong> fevereiro de 2027 " +
+    "é dos Grupos 1, 2, 3 e 4; o Grupo 5, que ficou de fora, " +
+    "entra primeiro em junho; outubro começa no Grupo 4.</li>" +
+    "<li><strong>Limpeza trimestral:</strong> roda trimestre a " +
+    "trimestre Vila Nova, Jardim América, Vila Industrial, " +
+    "Vila Verde. De <strong>abril a junho de 2027</strong> é da " +
+    "Jardim América, com aviso no início do mês, na folha e na " +
+    "mensagem.</li>" +
     "<li><strong>Mês da semana:</strong> a semana conta como do " +
     "mês em que ela começa, na segunda-feira, mesmo terminando " +
     "no mês seguinte. Cada folha é de um mês.</li>" +
@@ -4493,6 +4562,9 @@ function renderCleaningSheet(month, entries) {
     '<div class="mech-title">Congregação Jardim América - ' +
     "Escala Limpeza Congregacional</div>" +
     '<div class="mech-month">Mês: ' + esc(month.label) + "</div>" +
+    (cleanQuarterlyNote(month.key)
+      ? '<p class="clean-note">' +
+        esc(cleanQuarterlyNote(month.key)) + "</p>" : "") +
     '<div class="clean-grid">';
   entries.forEach(function (entry) {
     var heading = "Semana de " + cleanFmt(entry.weekKey) + " a " +
@@ -4501,8 +4573,13 @@ function renderCleaningSheet(month, entries) {
       (entry.wholeWeek
         ? '<div class="clean-group event">' +
           esc(entry.event.mechanicalLabel) + "</div>"
-        : '<div class="clean-group">' +
-          esc(cleanGroupLabel(entry.group)) + "</div>") +
+        : entry.ours
+          ? '<div class="clean-group">' +
+            esc(cleanGroupLabel(entry.group)) + "</div>"
+          : '<div class="clean-group">' +
+            esc(entry.weeklyCong) + "</div>") +
+      '<div class="clean-cong">Limpeza semanal — ' +
+      esc(entry.weeklyCong) + "</div>" +
       '<div class="clean-days">' +
       (entry.wholeWeek || entry.celebration
         ? '<span class="event-red">' +
@@ -4512,7 +4589,7 @@ function renderCleaningSheet(month, entries) {
         : esc(cleaningDaysText(entry))) + "</div>" +
       (entry.manual
         ? '<span class="clean-manual">trocado à mão</span>' : "");
-    if (canEdit() && !entry.wholeWeek)
+    if (canEdit() && entry.ours && !entry.wholeWeek)
       html += '<button type="button" class="clean-box" ' +
         'data-clean-week="' + esc(entry.weekKey) +
         '" aria-pressed="' + (ui.clean.weekKey === entry.weekKey) +
@@ -4549,15 +4626,18 @@ function renderLimpeza() {
   });
   if (!selected) {
     selected = entries.filter(function (e) {
-      return !e.wholeWeek;
+      return e.ours && !e.wholeWeek;
     })[0] || entries[0] || null;
     clean.weekKey = selected ? selected.weekKey : null;
   }
   var html = "<h1>Limpeza</h1>" +
-    '<p class="dim">Um grupo de campo por semana, limpando ' +
-    "depois das duas reuniões. Toque num mês para ver a folha " +
-    "dele; toque na caixinha da semana para trocar o grupo ou " +
-    "preparar a mensagem do superintendente.</p>" +
+    '<p class="dim">Limpeza semanal entre congregações: em ' +
+    "2027 a Jardim América fica com fevereiro, junho e outubro, " +
+    "um grupo de campo por semana limpando depois das duas " +
+    "reuniões. Nos outros meses, a folha avisa a congregação " +
+    "responsável. Toque num mês para ver a folha dele; nos " +
+    "nossos meses, toque na caixinha da semana para trocar o " +
+    "grupo ou preparar a mensagem do superintendente.</p>" +
     '<p class="no-print"><button type="button" class="btn small" ' +
     'id="clean-rules-btn" aria-expanded="' + clean.showRules + '">' +
     (clean.showRules ? "Ocultar as regras" : "Regras da Limpeza") +
@@ -4593,9 +4673,20 @@ function renderLimpeza() {
       html += '<p><span class="event-red">' +
         esc(selected.event.title) + "</span>, " +
         esc(selected.event.dateLabel) +
-        ". Sem reunião e sem limpeza nesta semana; o " +
-        esc(cleanGroupLabel(selected.autoGroup).toLowerCase()) +
-        " passa para a semana seguinte.</p>";
+        ". Sem reunião e sem limpeza nesta semana" +
+        (selected.ours
+          ? "; o " +
+            esc(cleanGroupLabel(selected.autoGroup).toLowerCase()) +
+            " passa para a semana seguinte."
+          : ". A limpeza semanal neste mês é da Congregação " +
+            esc(selected.weeklyCong) + ".") + "</p>";
+    } else if (!selected.ours) {
+      html += "<p><strong>Limpeza semanal — " +
+        esc(selected.weeklyCong) + "</strong><br>" +
+        esc(cleaningDaysText(selected)) + ".</p>" +
+        (selected.quarterlyNote
+          ? '<p class="clean-note" style="text-align:left">' +
+            esc(selected.quarterlyNote) + "</p>" : "");
     } else {
       html += "<p><strong>" +
         esc(cleanGroupLabel(selected.group)) +
@@ -4716,7 +4807,7 @@ function wireLimpeza() {
         cleaningEntries().forEach(function (e) {
           if (e.weekKey === clean.weekKey) entry = e;
         });
-        if (!entry || entry.wholeWeek) return;
+        if (!entry || entry.wholeWeek || !entry.ours) return;
         ensureDataShape(data);
         if (group === entry.autoGroup)
           delete data.cleaningOverrides[clean.weekKey];
@@ -4802,7 +4893,12 @@ function downloadCleaningPdf(month, entries) {
   text(monthTitle, A4_WIDTH / 2, 86 + (34 - 13.5) / 2,
     fittedSize(monthTitle, 13.5, true, contentWidth - 36), true,
     "#1f1f1f", "center");
-  var top = 134, footerTop = 800, rowGap = 14;
+  var quarterlyNote = cleanQuarterlyNote(month.key);
+  if (quarterlyNote)
+    text(quarterlyNote, A4_WIDTH / 2, 126,
+      fittedSize(quarterlyNote, 12, true, contentWidth - 36), true,
+      "#1d4ed8", "center");
+  var top = quarterlyNote ? 152 : 134, footerTop = 800, rowGap = 14;
   var rows = Math.max(Math.ceil(entries.length / 2), 1);
   var boxHeight = (footerTop - 16 - top - rowGap * (rows - 1)) / rows;
   var headerHeight = 30;
@@ -4828,7 +4924,9 @@ function downloadCleaningPdf(month, entries) {
       "#ffffff", "center");
     var big = entry.wholeWeek
       ? entry.event.mechanicalLabel.toUpperCase()
-      : cleanGroupLabel(entry.group);
+      : entry.ours
+        ? cleanGroupLabel(entry.group)
+        : entry.weeklyCong.toUpperCase();
     var bigSize = Math.min(30,
       Math.max(20, (boxHeight - headerHeight) * 0.34));
     text(big, boxX + columnWidth / 2,
@@ -4836,6 +4934,13 @@ function downloadCleaningPdf(month, entries) {
         (boxHeight - headerHeight - bigSize) / 2 - 14,
       fittedSize(big, bigSize, true, columnWidth - 24), true,
       entry.wholeWeek ? SPECIAL_EVENT_RED : "#1f1f1f", "center");
+    var congLine = "Limpeza semanal — " + entry.weeklyCong;
+    text(congLine, boxX + columnWidth / 2,
+      boxY + headerHeight +
+        (boxHeight - headerHeight - bigSize) / 2 - 14 +
+        bigSize + 8,
+      fittedSize(congLine, 11.5, true, columnWidth - 24), true,
+      "#1d4ed8", "center");
     var days = cleaningDaysText(entry);
     wrapText(days, 10.5, false, columnWidth - 28)
       .forEach(function (line, lineIndex) {
