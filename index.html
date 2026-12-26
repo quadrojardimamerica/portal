@@ -502,6 +502,24 @@ button.clean-box[aria-pressed="true"]{outline:3px solid var(--accent);
   margin-top:.8rem;text-align:center;font-weight:800;
   text-transform:uppercase;letter-spacing:.03em}
 .clean-sheet-pair .clean-grid{gap:.65rem;margin-top:.65rem}
+/* Quadrinhos do mesmo tamanho, alinhados linha a linha
+   (Camargo, 26/12/2026): os dois meses lado a lado numa grade
+   só, cada linha com a mesma altura dos dois lados, mesmo sem
+   informação; o aviso vermelho desce para baixo dos dias, na
+   mesma direção da quinta-feira do mês vizinho, sem deixar o
+   quadrinho mais alto. */
+.clean-pair-grid{display:grid;grid-template-columns:1fr 1fr;
+  gap:.65rem;margin-top:.65rem;align-items:stretch}
+.clean-pair-grid .clean-pair-month{margin-top:0;display:flex;
+  align-items:center;justify-content:center}
+.clean-pair-grid .clean-note{margin:0;display:flex;
+  align-items:center;justify-content:center}
+.clean-pair-grid .clean-box{display:flex;flex-direction:column;
+  height:100%}
+.clean-pair-grid .clean-days{min-height:3.4em}
+.clean-pair-grid .clean-cong{min-height:2.6em}
+.clean-pair-grid .clean-group{margin-top:auto}
+.clean-pair-empty{border:1px dashed #bbb;border-radius:.9rem}
 .clean-sheet-pair .clean-box h2{padding:.42rem .4rem;font-size:.88rem}
 .clean-sheet-pair .clean-days{padding:.55rem .7rem 0;line-height:1.3}
 .clean-sheet-pair .clean-days div+div{margin-top:.3rem}
@@ -4669,28 +4687,47 @@ function renderCleaningSheet(month, entries, forPrint) {
 }
 function renderCleaningPairSheet(pair) {
   /* Folha de dois meses juntos (Camargo, 26/12/2026), por botão
-     manual: mesmo modelo de caixinhas, um mês depois do outro,
-     sem botão de WhatsApp dentro da folha. */
+     manual: meses lado a lado, quadrinhos do mesmo tamanho
+     alinhados linha a linha (Semana 1 com Semana 1, e assim por
+     diante), mesmo sem informação de um lado; aviso vermelho
+     abaixo dos dias, sem deixar o quadrinho mais alto. Sem
+     botão de WhatsApp dentro da folha. */
+  var lists = pair.map(function (month) {
+    return cleaningMonthEntries(month.key);
+  });
+  var rows = Math.max(lists[0].length, lists[1].length, 1);
+  var hasQuarterly = pair.some(function (month) {
+    return !!cleanQuarterlyNote(month.key);
+  });
   var html = '<article class="mechsheet clean-sheet-pair" ' +
     'aria-label="Escala de limpeza congregacional de ' +
     esc(cleanPairLabel(pair)) + '">' +
     '<div class="mech-title">Congregação Jardim América - ' +
     "Escala Limpeza Congregacional</div>" +
     '<div class="mech-month">Meses: ' +
-    esc(cleanPairLabel(pair)) + "</div>";
+    esc(cleanPairLabel(pair)) + "</div>" +
+    '<div class="clean-pair-grid">';
   pair.forEach(function (month) {
     html += '<div class="clean-pair-month">' + esc(month.label) +
-      "</div>" +
-      (cleanQuarterlyNote(month.key)
-        ? '<p class="clean-note">' +
-          esc(cleanQuarterlyNote(month.key)) + "</p>" : "") +
-      '<div class="clean-grid">';
-    cleaningMonthEntries(month.key).forEach(function (entry, index) {
-      html += renderCleaningBox(entry, index, true);
-    });
-    html += "</div>";
+      "</div>";
   });
-  html += '<p style="text-align:center;color:#666;margin:1.1rem 0 0">' +
+  if (hasQuarterly) {
+    pair.forEach(function (month) {
+      var note = cleanQuarterlyNote(month.key);
+      html += note
+        ? '<p class="clean-note">' + esc(note) + "</p>"
+        : '<p class="clean-note" aria-hidden="true"></p>';
+    });
+  }
+  for (var i = 0; i < rows; i++) {
+    lists.forEach(function (entries) {
+      html += entries[i]
+        ? renderCleaningBox(entries[i], i, true)
+        : '<div class="clean-pair-empty" aria-hidden="true"></div>';
+    });
+  }
+  html += "</div>" +
+    '<p style="text-align:center;color:#666;margin:1.1rem 0 0">' +
     "Congregação Jardim América - Salão do Reino das " +
     "Testemunhas de Jeová</p></article>";
   return html;
@@ -5017,7 +5054,7 @@ function downloadCleaningPdfMonths(sections) {
     width: contentWidth, height: 32, radius: 12,
     color: "#d9d9d9" });
   var subtitle = pairMode
-    ? "MÊSES: " + cleanPairLabel(sections.map(function (sec) {
+    ? "MESES: " + cleanPairLabel(sections.map(function (sec) {
         return sec.month;
       })).toUpperCase()
     : "MÊS: " + sections[0].month.label.toUpperCase();
@@ -5025,138 +5062,135 @@ function downloadCleaningPdfMonths(sections) {
     fittedSize(subtitle, 13.5, true, contentWidth - 36), true,
     "#1f1f1f", "center");
   var footerTop = 808, rowGap = pairMode ? 10 : 14;
-  var sectionGap = pairMode ? 12 : 0;
-  var headingHeights = sections.map(function (sec) {
-    var h = pairMode ? 30 : 0;
-    if (cleanQuarterlyNote(sec.month.key)) h += 20;
-    return h;
-  });
-  var totalRows = 0, headingsHeight = 0;
-  sections.forEach(function (sec, i) {
-    totalRows += Math.max(Math.ceil(sec.entries.length / 2), 1);
-    headingsHeight += headingHeights[i];
-  });
   var top = 116;
-  var boxHeight = (footerTop - 16 - top - headingsHeight -
-    sectionGap * (sections.length - 1) -
-    rowGap * Math.max(totalRows - sections.length, 0)) /
-    Math.max(totalRows, 1);
-  var cursorY = top;
-  sections.forEach(function (sec, sectionIndex) {
-    if (pairMode) {
-      ops.push({ kind: "rounded-rect", x: margin, y: cursorY,
-        width: contentWidth, height: 24, radius: 9,
+  /* Folha de dois meses (Camargo, 26/12/2026): meses lado a
+     lado, quadrinhos do mesmo tamanho alinhados linha a linha,
+     mesmo sem informação de um lado; o aviso vermelho vai
+     abaixo dos dias, na mesma direção da quinta-feira do mês
+     vizinho, sem deixar o quadrinho mais alto. */
+  var pairRows = pairMode
+    ? Math.max(sections[0].entries.length,
+        sections[1].entries.length, 1)
+    : 0;
+  var pairQuarterly = pairMode && sections.some(function (sec) {
+    return !!cleanQuarterlyNote(sec.month.key);
+  });
+  var pairHeading = pairMode ? 30 + (pairQuarterly ? 20 : 0) : 0;
+  var singleRows = pairMode ? 0
+    : Math.max(Math.ceil(sections[0].entries.length / 2), 1);
+  var singleHeading = (!pairMode &&
+    cleanQuarterlyNote(sections[0].month.key)) ? 20 : 0;
+  var rowsTotal = pairMode ? pairRows : singleRows;
+  var boxHeight = (footerTop - 16 - top -
+    (pairMode ? pairHeading : singleHeading) -
+    rowGap * Math.max(rowsTotal - 1, 0)) / Math.max(rowsTotal, 1);
+  function drawBox(entry, index, boxX, boxY) {
+    var headerHeight = pairMode ? 22 : 30;
+    ops.push({ kind: "rounded-rect", x: boxX, y: boxY,
+      width: columnWidth, height: boxHeight, radius: 11,
+      color: "#ffffff" });
+    ops.push({ kind: "clip-rounded", x: boxX, y: boxY,
+      width: columnWidth, height: boxHeight, radius: 11 });
+    ops.push({ kind: "rect", x: boxX, y: boxY,
+      width: columnWidth, height: headerHeight,
+      color: "#555555" });
+    ops.push({ kind: "restore-clip" });
+    ops.push({ kind: "box", x: boxX, y: boxY,
+      width: columnWidth, height: boxHeight, color: "#777777",
+      lineWidth: 0.9, radius: 11 });
+    var heading = "Semana " + (index + 1);
+    var headingSize = pairMode ? 10.5 : 11.5;
+    text(heading, boxX + columnWidth / 2,
+      boxY + (headerHeight - headingSize) / 2,
+      fittedSize(heading, headingSize, true, columnWidth - 18),
+      true, "#ffffff", "center");
+    var lineY = boxY + headerHeight + (pairMode ? 8 : 16);
+    function boxLine(value, size, bold, color) {
+      text(value, boxX + 16, lineY,
+        fittedSize(value, size, bold, columnWidth - 32), bold,
+        color, "left");
+      lineY += size + (pairMode ? 4 : 9);
+    }
+    if (entry.wholeWeek) {
+      boxLine(entry.event.mechanicalLabel, pairMode ? 13 : 15,
+        true, SPECIAL_EVENT_RED);
+      return;
+    }
+    var dateSize = pairMode ? 11 : 12.5;
+    if (entry.celebration) {
+      boxLine("Celebração", dateSize, true, SPECIAL_EVENT_RED);
+      boxLine("Domingo, " + cleanLongDate(entry.sundayKey),
+        dateSize, true, "#1f1f1f");
+    } else {
+      boxLine("Quinta-feira, " +
+        cleanLongDate(entry.thursdayKey), dateSize, true,
+        "#1f1f1f");
+      boxLine("Domingo, " + cleanLongDate(entry.sundayKey),
+        dateSize, true, "#1f1f1f");
+    }
+    if (entry.weeklyNote) {
+      boxLine(entry.weeklyNote, pairMode ? 10 : 11.5, true,
+        SPECIAL_EVENT_RED);
+      boxLine(CLEAN_WEEKLY_DATE_NOTE, pairMode ? 9.5 : 10.5,
+        true, SPECIAL_EVENT_RED);
+    }
+    var pillHeight = pairMode ? 38 : 50;
+    var pillY = boxHeight - pillHeight - (pairMode ? 8 : 12);
+    ops.push({ kind: "rounded-rect", x: boxX + 12,
+      y: boxY + pillY, width: columnWidth - 24,
+      height: pillHeight, radius: 10, color: "#eeeeee" });
+    ops.push({ kind: "box", x: boxX + 12, y: boxY + pillY,
+      width: columnWidth - 24, height: pillHeight,
+      color: "#d4d4d4", lineWidth: 0.8, radius: 10 });
+    var groupLine = "Grupo " + entry.group + " · " +
+      entry.superintendent;
+    text(groupLine, boxX + 24,
+      boxY + pillY + (pairMode ? 6 : 9),
+      fittedSize(groupLine, pairMode ? 11.5 : 13, true,
+        columnWidth - 48), true, "#1f1f1f", "left");
+    text("Superintendente do grupo", boxX + 24,
+      boxY + pillY + (pairMode ? 21 : 29),
+      pairMode ? 9 : 10.5, false, "#555555", "left");
+  }
+  if (pairMode) {
+    sections.forEach(function (sec, sectionIndex) {
+      var colX = margin +
+        sectionIndex * (columnWidth + columnGap);
+      ops.push({ kind: "rounded-rect", x: colX, y: top,
+        width: columnWidth, height: 24, radius: 9,
         color: "#d9d9d9" });
       var monthTitle = sec.month.label.toUpperCase();
-      text(monthTitle, A4_WIDTH / 2, cursorY + (24 - 12) / 2,
-        fittedSize(monthTitle, 12, true, contentWidth - 36), true,
-        "#1f1f1f", "center");
-      cursorY += 30;
-    }
-    var quarterlyNote = cleanQuarterlyNote(sec.month.key);
-    if (quarterlyNote) {
-      text(quarterlyNote, A4_WIDTH / 2, cursorY - 2,
-        fittedSize(quarterlyNote, 12, true, contentWidth - 36),
+      text(monthTitle, colX + columnWidth / 2,
+        top + (24 - 12) / 2,
+        fittedSize(monthTitle, 12, true, columnWidth - 24),
+        true, "#1f1f1f", "center");
+      var quarterlyNote = cleanQuarterlyNote(sec.month.key);
+      if (quarterlyNote)
+        text(quarterlyNote, colX + columnWidth / 2, top + 28,
+          fittedSize(quarterlyNote, 10.5, true,
+            columnWidth - 12),
+          true, "#1d4ed8", "center");
+      sec.entries.forEach(function (entry, index) {
+        drawBox(entry, index, colX,
+          top + pairHeading + index * (boxHeight + rowGap));
+      });
+    });
+  } else {
+    var sec = sections[0];
+    var cursorY = top;
+    var note = cleanQuarterlyNote(sec.month.key);
+    if (note) {
+      text(note, A4_WIDTH / 2, cursorY - 2,
+        fittedSize(note, 12, true, contentWidth - 36),
         true, "#1d4ed8", "center");
       cursorY += 20;
     }
-    var rows = Math.max(Math.ceil(sec.entries.length / 2), 1);
     sec.entries.forEach(function (entry, index) {
-      var boxX = margin +
-        (index % 2) * (columnWidth + columnGap);
-      var boxY = cursorY +
-        Math.floor(index / 2) * (boxHeight + rowGap);
-      var headerHeight = pairMode ? 22 : 30;
-      ops.push({ kind: "rounded-rect", x: boxX, y: boxY,
-        width: columnWidth, height: boxHeight, radius: 11,
-        color: "#ffffff" });
-      ops.push({ kind: "clip-rounded", x: boxX, y: boxY,
-        width: columnWidth, height: boxHeight, radius: 11 });
-      ops.push({ kind: "rect", x: boxX, y: boxY,
-        width: columnWidth, height: headerHeight,
-        color: "#555555" });
-      ops.push({ kind: "restore-clip" });
-      ops.push({ kind: "box", x: boxX, y: boxY,
-        width: columnWidth, height: boxHeight, color: "#777777",
-        lineWidth: 0.9, radius: 11 });
-      /* Título do quadrinho só Semana 1, 2, 3, 4..., sem datas,
-         igual à tela e à folha (Camargo, 26/12/2026). */
-      var heading = "Semana " + (index + 1);
-      var headingSize = pairMode ? 10.5 : 11.5;
-      text(heading, boxX + columnWidth / 2,
-        boxY + (headerHeight - headingSize) / 2,
-        fittedSize(heading, headingSize, true, columnWidth - 18),
-        true, "#ffffff", "center");
-      /* Caixinha igual ao visual: datas, grupo e superintendente,
-         sem botão de WhatsApp e sem "limpeza depois da reunião".
-         Na folha de dois meses as linhas ficam mais juntinhas
-         para os dois meses caberem numa página A4 só. */
-      var lineY = boxY + headerHeight + (pairMode ? 6 : 16);
-      function boxLine(value, size, bold, color) {
-        text(value, boxX + 16, lineY,
-          fittedSize(value, size, bold, columnWidth - 32), bold,
-          color, "left");
-        lineY += size + (pairMode ? 3 : 9);
-      }
-      if (entry.wholeWeek) {
-        boxLine(entry.event.mechanicalLabel, pairMode ? 13 : 15,
-          true, SPECIAL_EVENT_RED);
-      } else {
-        var dateSize = pairMode ? 10.5 : 12.5;
-        if (pairMode) {
-          boxLine(entry.celebration
-            ? "Celebração · Domingo, " +
-              cleanLongDate(entry.sundayKey)
-            : "Quinta-feira, " +
-              cleanLongDate(entry.thursdayKey) + " · Domingo, " +
-              cleanLongDate(entry.sundayKey),
-            dateSize, true,
-            entry.celebration ? SPECIAL_EVENT_RED : "#1f1f1f");
-        } else if (entry.celebration) {
-          boxLine("Celebração", dateSize, true, SPECIAL_EVENT_RED);
-          boxLine("Domingo, " + cleanLongDate(entry.sundayKey),
-            dateSize, true, "#1f1f1f");
-        } else {
-          boxLine("Quinta-feira, " +
-            cleanLongDate(entry.thursdayKey), dateSize, true,
-            "#1f1f1f");
-          boxLine("Domingo, " + cleanLongDate(entry.sundayKey),
-            dateSize, true, "#1f1f1f");
-        }
-        if (entry.weeklyNote) {
-          if (pairMode)
-            boxLine(entry.weeklyNote + " · " +
-              CLEAN_WEEKLY_DATE_NOTE, 8.8, true,
-              SPECIAL_EVENT_RED);
-          else {
-            boxLine(entry.weeklyNote, 11.5, true,
-              SPECIAL_EVENT_RED);
-            boxLine(CLEAN_WEEKLY_DATE_NOTE, 10.5, true,
-              SPECIAL_EVENT_RED);
-          }
-        }
-        var pillHeight = pairMode ? 38 : 50;
-        var pillY = boxHeight - pillHeight - (pairMode ? 6 : 12);
-        ops.push({ kind: "rounded-rect", x: boxX + 12,
-          y: boxY + pillY, width: columnWidth - 24,
-          height: pillHeight, radius: 10, color: "#eeeeee" });
-        ops.push({ kind: "box", x: boxX + 12, y: boxY + pillY,
-          width: columnWidth - 24, height: pillHeight,
-          color: "#d4d4d4", lineWidth: 0.8, radius: 10 });
-        var groupLine = "Grupo " + entry.group + " · " +
-          entry.superintendent;
-        text(groupLine, boxX + 24,
-          boxY + pillY + (pairMode ? 6 : 9),
-          fittedSize(groupLine, pairMode ? 11.5 : 13, true,
-            columnWidth - 48), true, "#1f1f1f", "left");
-        text("Superintendente do grupo", boxX + 24,
-          boxY + pillY + (pairMode ? 21 : 29),
-          pairMode ? 9 : 10.5, false, "#555555", "left");
-      }
+      drawBox(entry, index,
+        margin + (index % 2) * (columnWidth + columnGap),
+        cursorY + Math.floor(index / 2) * (boxHeight + rowGap));
     });
-    cursorY += rows * boxHeight + (rows - 1) * rowGap;
-    if (sectionIndex < sections.length - 1) cursorY += sectionGap;
-  });
+  }
   text("Congregação Jardim América - Salão do Reino das " +
     "Testemunhas de Jeová", A4_WIDTH / 2, footerTop,
     fittedSize("Congregação Jardim América - Salão do Reino das " +
