@@ -330,6 +330,20 @@ button.chip[aria-pressed="false"]{background:var(--surface);border-color:var(--b
 .toolbtn.add{border-style:dashed;border-color:var(--accent);color:var(--accent);
   font-size:.88rem;padding:.3rem .8rem}
 .toolbtn:disabled{opacity:.5;cursor:default}
+/* botãozinho dos servos bem visível (Camargo, 26/12/2026): ligado
+   roxo cheio, letra branca em negrito; desligado contorno roxo
+   forte e letra roxa escura legível, sem cinza apagado. */
+.toolbtn.servos-toggle{border:2px solid #7e22ce;background:#faf5ff;
+  color:#581c87;font-size:.95rem;font-weight:700;padding:.4rem 1rem;
+  min-height:2.4rem}
+.toolbtn.servos-toggle[aria-pressed="true"]{background:#7e22ce;
+  border-color:#7e22ce;color:#fff}
+@media (prefers-color-scheme:dark){
+  .toolbtn.servos-toggle{background:#3b0764;border-color:#c084fc;
+    color:#f3e8ff}
+  .toolbtn.servos-toggle[aria-pressed="true"]{background:#9333ea;
+    border-color:#c084fc;color:#fff}
+}
 .picker{margin-top:.8rem;border:1px solid var(--border);background:var(--bg);
   border-radius:.75rem;padding:.9rem}
 .picker p{margin:.3rem 0}
@@ -5207,9 +5221,10 @@ function renderPicker(week, part) {
   }
   if (partHasServosToggle(part)) {
     html += '<div class="rowflex" style="margin-top:.5rem">' +
-      '<button type="button" class="toolbtn" id="servos-toggle" aria-pressed="' +
-      !!part.servosEnabled + '" style="font-size:.9rem;padding:.35rem .9rem">Servos ' +
-      (part.servosEnabled ? "ligados ✓" : "desligados") + "</button>" +
+      '<button type="button" class="toolbtn servos-toggle" id="servos-toggle" aria-pressed="' +
+      !!part.servosEnabled + '">' +
+      (part.servosEnabled ? "● Servos ligados ✓" : "○ Servos desligados") +
+      "</button>" +
       '<span class="dim small-text">' + (part.servosEnabled
         ? "Os nomes dos servos aparecem na lista. Quem decide quem é qualificado é quem designa."
         : "Os nomes dos servos não aparecem. Ligue só se os irmãos decidirem que um servo qualificado pode fazer.") +
