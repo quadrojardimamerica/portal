@@ -4351,8 +4351,10 @@ function wireMecanica() {
    Voltar ao rodízio desfaz a troca daquela semana. A folha do mês
    segue o modelo da foto de Camargo (CONGREGAÇÃO JARDIM AMÉRICA -
    ESCALA LIMPEZA CONGREGACIONAL, caixinhas em duas colunas com
-   Semana de... e o GRUPO bem grande, rodapé do Salão do Reino),
-   no formato arredondado da Designação Mecânica.
+   título só Semana 1, Semana 2... sem datas (os dias da
+   limpeza já vão embaixo, quinta e domingo) e o GRUPO bem
+   grande, rodapé do Salão do Reino), no formato arredondado da
+   Designação Mecânica.
    Correção de Camargo (26/12/2026): a escala da nossa
    congregação vale em todos os meses, janeiro Grupo 2 na semana
    de 4 a 10/01/2027, depois 3, 4, 5, rodízio contínuo dos 5
@@ -4548,9 +4550,11 @@ function renderCleaningSheet(month, entries) {
       ? '<p class="clean-note">' +
         esc(cleanQuarterlyNote(month.key)) + "</p>" : "") +
     '<div class="clean-grid">';
-  entries.forEach(function (entry) {
-    var heading = "Semana de " + cleanFmt(entry.weekKey) + " a " +
-      cleanFmt(entry.sundayKey, true);
+  entries.forEach(function (entry, index) {
+    /* Título do quadrinho só Semana 1, 2, 3, 4..., sem datas
+       (Camargo, 26/12/2026): os dias da limpeza já vão embaixo,
+       quinta e domingo depois das reuniões. */
+    var heading = "Semana " + (index + 1);
     var inner = "<h2>" + esc(heading) + "</h2>" +
       (entry.wholeWeek
         ? '<div class="clean-group event">' +
@@ -4892,8 +4896,9 @@ function downloadCleaningPdf(month, entries) {
     ops.push({ kind: "box", x: boxX, y: boxY, width: columnWidth,
       height: boxHeight, color: "#777777", lineWidth: 0.9,
       radius: 11 });
-    var heading = "Semana de " + cleanFmt(entry.weekKey) + " a " +
-      cleanFmt(entry.sundayKey, true);
+    /* Título do quadrinho só Semana 1, 2, 3, 4..., sem datas,
+       igual à tela e à folha (Camargo, 26/12/2026). */
+    var heading = "Semana " + (index + 1);
     text(heading, boxX + columnWidth / 2,
       boxY + (headerHeight - 11.5) / 2,
       fittedSize(heading, 11.5, true, columnWidth - 18), true,
