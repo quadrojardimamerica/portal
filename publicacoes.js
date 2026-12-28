@@ -39,6 +39,12 @@ var PUB_PENDING_KEY = "portal-publicacoes-pendente-v1:";
 var PUB_CORES = ["#b45309", "#b91c1c", "#be185d", "#7c3aed", "#1d4ed8",
   "#0369a1", "#0f766e", "#15803d", "#4d7c0f", "#92400e", "#475569",
   "#111827"];
+/* Listinha pronta padrão, os 8 nomes combinados em 22/12/2026 e
+   que aparecem no espaço. Nome de publicação pode ir no código
+   público; nome de irmão, nunca. */
+var PUB_LISTINHA_PADRAO = ["A Sentinela", "A Sentinela letra grande",
+  "Apostila", "Examine", "Examine letra grande", "Bíblia Pequena",
+  "Bíblia Média", "Bíblia Grande"];
 
 var pubS = null;            /* dados das publicações */
 var pubLoading = false;
@@ -54,7 +60,7 @@ var pubUi = {
   showGuardadas: false, guardadaAberta: null,
   editFam: false, editPubs: false, editIrmaos: false, editGrupos: false,
   corSel: PUB_CORES[0],
-  confirm: null,            /* {tipo, familia, indice, texto} */
+  confirm: null,            /* {texto, sim, acao, campoValor, local} */
   notice: "", error: ""
 };
 
@@ -86,6 +92,22 @@ function pubEnsureShape(d) {
     });
   if (typeof d.orderDate !== "string") d.orderDate = "";
   if (typeof d.deliveryDate !== "string") d.deliveryDate = "";
+  /* Listinha pronta: na tabela ela tinha só "A Sentinela", por isso
+     a sugestão no Git só mostrava ela (Camargo reparou em
+     28/12/2026). Junta os 8 nomes padrão uma única vez, sem apagar
+     nenhum nome que já esteja na listinha dele; a marca
+     listinhaPadrao impede que nome removido depois volte sozinho
+     na próxima abertura. O aplicativo separado ignora a marca e a
+     preserva ao salvar, porque grava o dado inteiro. */
+  if (!d.listinhaPadrao) {
+    var extras = d.suggestions.filter(function (n) {
+      return !PUB_LISTINHA_PADRAO.some(function (nome) {
+        return pubNorm(nome) === pubNorm(n);
+      });
+    });
+    d.suggestions = PUB_LISTINHA_PADRAO.concat(extras);
+    d.listinhaPadrao = true;
+  }
   /* Quem já tinha quantidade antes do botão Enviar pedido existir
      continua em Já pediu: na primeira leitura sem o campo enviados,
      ele nasce de quem já tem quantidade. */
@@ -337,9 +359,14 @@ function pubFamsFiltradas() {
     return true;
   });
 }
-function pubConfirmHtml() {
+/* A confirmação aparece perto do botão que a pessoa tocou, no
+   lugar indicado por "local" — nunca longe, fora da vista, como
+   acontecia ao remover publicação no fim da página (Camargo,
+   28/12/2026). Sem local, aparece no topo da parte, como antes. */
+function pubConfirmHtml(local) {
   var c = pubUi.confirm;
   if (!c) return "";
+  if ((c.local || null) !== (local || null)) return "";
   return '<div class="card pub-confirm" role="alertdialog">' +
     "<p><strong>" + esc(c.texto) + "</strong></p>" +
     (c.campoValor == null ? ""
@@ -358,7 +385,8 @@ function pubGuardadasHtml() {
     'aria-expanded="' + pubUi.showGuardadas + '">Listas guardadas (' +
     lista.length + ")</button>" +
     '<button type="button" class="btn primary" id="pub-fechar-lista">' +
-    "Fechar esta lista e guardar</button></div>";
+    "Fechar esta lista e guardar</button></div>" +
+    pubConfirmHtml("fechar-lista");
   if (!pubUi.showGuardadas) return html + "</div>";
   if (!lista.length)
     return html + '<p class="dim">Nenhuma lista guardada ainda. ' +
@@ -439,7 +467,8 @@ function pubGuardadaAbertaHtml(o, indice) {
   });
   html += '<p class="mt"><button type="button" class="btn danger" ' +
     'data-pub-apagar-guardada="' + indice + '">' +
-    "Apagar esta lista guardada</button></p>";
+    "Apagar esta lista guardada</button></p>" +
+    pubConfirmHtml("guardada:" + indice);
   return html;
 }
 /* Quadrinho grande de entregue, por irmão e publicação: tocou,
@@ -570,6 +599,7 @@ function pubFamiliaPedidoHtml(f) {
       '<button type="button" class="btn small" data-pub-juntar="' +
       esc(nome) + '">Juntar</button></div>';
   }
+  html += pubConfirmHtml("familia:" + nome);
   if (!d.publications.length) {
     html += '<p class="dim">Nenhuma publicação no pedido. Adicione em ' +
       "Editar publicações aqui embaixo.</p>";
@@ -636,7 +666,8 @@ function pubEditarPublicacoesHtml() {
       }).join("") +
       '<button type="button" class="btn small danger" ' +
       'data-pub-del-pub="' + esc(p.name) + '">Remover ' +
-      esc(p.name) + "</button></div>";
+      esc(p.name) + "</button></div>" +
+      pubConfirmHtml("publicacao:" + p.name);
   });
   html += "<h3>Adicionar nova publicação</h3>" +
     '<p class="dim">Toque no campo e escolha da listinha, ou escreva ' +
@@ -658,7 +689,8 @@ function pubEditarPublicacoesHtml() {
     html += '<div class="rowflex mt"><input value="' + esc(n) +
       '" data-pub-ren-sug="' + i + '" aria-label="Nome da listinha">' +
       '<button type="button" class="btn small danger" ' +
-      'data-pub-del-sug="' + i + '">Remover</button></div>';
+      'data-pub-del-sug="' + i + '">Remover</button></div>' +
+      pubConfirmHtml("listinha:" + i);
   });
   html += '<div class="rowflex mt"><input id="pub-nova-sug" ' +
     'placeholder="Nome novo para a listinha" autocomplete="off">' +
@@ -763,7 +795,7 @@ function pubRenderIrmaos() {
         'data-pub-del-irmao="' + esc(b[0]) + '">Remover</button>' +
         "</span>";
     }
-    html += "</div>";
+    html += pubConfirmHtml("irmao:" + b[0]) + "</div>";
   });
   return html + "</div>";
 }
@@ -850,7 +882,8 @@ function pubRenderGrupos() {
           campo[0] + '"></label>';
       });
       html += '<p><button type="button" class="btn danger" ' +
-        'data-pub-del-grupo="' + i + '">Remover grupo</button></p>';
+        'data-pub-del-grupo="' + i + '">Remover grupo</button></p>' +
+        pubConfirmHtml("grupo:" + i);
     }
     if (pubUi.ordemGrupos === "familia") {
       html += pubCaixasFamilia(membros);
@@ -1132,11 +1165,15 @@ function pubClickId(id, fn) {
   var el = document.getElementById(id);
   if (el) el.onclick = fn;
 }
-function pubPedirConfirmacao(texto, sim, acao, campoValor) {
+function pubPedirConfirmacao(texto, sim, acao, campoValor, local) {
   pubUi.confirm = { texto: texto, sim: sim, acao: acao,
-    campoValor: campoValor == null ? null : campoValor };
+    campoValor: campoValor == null ? null : campoValor,
+    local: local || null };
   pubUi.notice = ""; pubUi.error = "";
   render();
+  var caixa = document.querySelector(".pub-confirm");
+  if (caixa && caixa.scrollIntoView)
+    caixa.scrollIntoView({ block: "nearest" });
   var campo = document.getElementById("pub-confirm-campo");
   if (campo) { campo.focus(); campo.select(); }
 }
@@ -1241,7 +1278,8 @@ function wirePublicacoes() {
         fam + " pediu: " + pubResumoPedido(pubS, fam) +
         ". Voltar para Faltando pedir? As quantidades ficam " +
         "preenchidas e nada é apagado.",
-        "Voltar", function () { pubVoltarJaPediu(fam); });
+        "Voltar", function () { pubVoltarJaPediu(fam); },
+        null, "familia:" + fam);
     };
   });
   pubOn("[data-pub-entregue]", function (btn) {
@@ -1274,7 +1312,8 @@ function wirePublicacoes() {
       cont.naoquer + " não quer, com pedido e entrega do jeito " +
       "que estão. A tela limpa para a próxima lista e a anterior " +
       "não é apagada.",
-      "Fechar e guardar", function () { pubFecharLista(); });
+      "Fechar e guardar", function () { pubFecharLista(); },
+      null, "fechar-lista");
   });
   pubOn("[data-pub-apagar-guardada]", function (btn) {
     btn.onclick = function () {
@@ -1283,7 +1322,8 @@ function wirePublicacoes() {
       pubPedirConfirmacao(
         "Apagar a " + pubRotuloGuardada(o).toLowerCase() +
         "? Não tem volta.",
-        "Apagar", function () { pubApagarGuardada(i); });
+        "Apagar", function () { pubApagarGuardada(i); },
+        null, "guardada:" + i);
     };
   });
   pubClickId("pub-confirm-sim", function () {
@@ -1333,7 +1373,8 @@ function wirePublicacoesEdicao() {
     btn.onclick = function () {
       var nome = btn.getAttribute("data-pub-ren-fam");
       pubPedirConfirmacao("Nome da família", "Salvar",
-        function (novo) { pubRenomearFamilia(nome, novo); }, nome);
+        function (novo) { pubRenomearFamilia(nome, novo); }, nome,
+        "familia:" + nome);
     };
   });
   pubOn("[data-pub-del-fam]", function (btn) {
@@ -1350,7 +1391,7 @@ function wirePublicacoesEdicao() {
           delete pubS.naoQuer[nome];
           pubSave();
           pubAviso("Família " + nome + " deletada.");
-        });
+        }, null, "familia:" + nome);
     };
   });
   pubOn("[data-pub-juntar]", function (btn) {
@@ -1364,7 +1405,8 @@ function wirePublicacoesEdicao() {
         "Juntar " + origem + " dentro da família de " + destino +
         "? As quantidades somam e " + origem +
         " sai como família separada. Ninguém sai da lista de irmãos.",
-        "Juntar", function () { pubJuntarFamilia(origem, destino); });
+        "Juntar", function () { pubJuntarFamilia(origem, destino); },
+        null, "familia:" + origem);
     };
   });
   pubOn("[data-pub-ren-pub]", function (input) {
@@ -1429,7 +1471,7 @@ function wirePublicacoesEdicao() {
             });
           });
           pubSave(); render();
-        });
+        }, null, "publicacao:" + nome);
     };
   });
   var novaPub = document.getElementById("pub-nova-pub");
@@ -1473,21 +1515,40 @@ function wirePublicacoesEdicao() {
     input.onchange = function () {
       var i = Number(input.getAttribute("data-pub-ren-sug"));
       var novo = input.value.trim();
-      if (novo) pubS.suggestions[i] = novo;
+      if (!novo || novo === pubS.suggestions[i]) { render(); return; }
+      if (pubS.suggestions.some(function (n, j) {
+        return j !== i && pubNorm(n) === pubNorm(novo);
+      })) {
+        pubUi.error = "Já tem esse nome na listinha.";
+        render(); return;
+      }
+      pubS.suggestions[i] = novo;
       pubSave(); render();
     };
   });
   pubOn("[data-pub-del-sug]", function (btn) {
     btn.onclick = function () {
-      pubS.suggestions.splice(
-        Number(btn.getAttribute("data-pub-del-sug")), 1);
-      pubSave(); render();
+      var i = Number(btn.getAttribute("data-pub-del-sug"));
+      var nome = pubS.suggestions[i];
+      pubPedirConfirmacao(
+        "Remover " + nome + " da listinha pronta? " +
+        "O pedido não muda, só a sugestão sai da listinha.",
+        "Remover", function () {
+          pubS.suggestions.splice(i, 1);
+          pubSave(); render();
+        }, null, "listinha:" + i);
     };
   });
   pubClickId("pub-add-sug", function () {
     var nome = (document.getElementById("pub-nova-sug").value || "")
       .trim();
     if (!nome) return;
+    if (pubS.suggestions.some(function (n) {
+      return pubNorm(n) === pubNorm(nome);
+    })) {
+      pubUi.error = "Já tem esse nome na listinha.";
+      render(); return;
+    }
     pubS.suggestions.push(nome);
     pubSave(); render();
   });
@@ -1526,7 +1587,7 @@ function wirePublicacoesEdicao() {
           if (g.assistant === nome) g.assistant = novo;
         });
         pubSave(); render();
-      }, nome);
+      }, nome, "irmao:" + nome);
     };
   });
   pubOn("[data-pub-grupo-irmao]", function (sel) {
@@ -1548,7 +1609,7 @@ function wirePublicacoesEdicao() {
             return b[0] !== nome;
           });
           pubSave(); render();
-        });
+        }, null, "irmao:" + nome);
     };
   });
   pubOn("[data-pub-ordem-grupos]", function (btn) {
@@ -1579,7 +1640,7 @@ function wirePublicacoesEdicao() {
           });
           pubS.groups.splice(i, 1);
           pubSave(); render();
-        });
+        }, null, "grupo:" + i);
     };
   });
   pubClickId("pub-add-grupo", function () {
