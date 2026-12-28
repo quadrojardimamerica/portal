@@ -819,7 +819,7 @@ function wireDiscursos() {
   if (campoNumero) campoNumero.oninput = campoNumero.onchange = function () {
     var achado = null;
     LISTA_DISCURSOS.forEach(function (item) {
-      if (String(item.numero) === campoNumero.value.trim()) achado = item;
+      if (item.numero === parseInt(campoNumero.value, 10)) achado = item;
     });
     if (achado) $("#disc-tema").value = achado.tema;
   };
@@ -827,7 +827,7 @@ function wireDiscursos() {
   if (salvarDiscurso) salvarDiscurso.onclick = function () {
     var cong = congById(d.congId);
     var orador = oradorById(cong, d.oradorId);
-    var numero = ($("#disc-numero").value || "").trim();
+    var numero = String(parseInt($("#disc-numero").value, 10) || "");
     var tema = ($("#disc-tema").value || "").trim();
     if (!numero || !tema) {
       d.error = "Escreva o número e o tema do discurso.";
