@@ -123,7 +123,14 @@
    entrada do Camargo semeia a tabela com eles. */
 var SUPABASE_URL = "https://cuppttijpdagjuiunrkv.supabase.co";
 var SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cHB0dGlqcGRhZ2p1aXVucmt2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2OTYwMDYsImV4cCI6MjExMzI3MjAwNn0.2JHjRg0BRxAYlGWuendNodNxOZL6ma5D_S7geSTAVrk";
-var AUTH_KEY = "portal-designacoes-auth-v1";
+/* Sessão única da congregação (melhoria nº 10, 28/12/2026, a
+   pedido de Camargo, sem domínio pago): todos os aplicativos
+   no mesmo endereço gratuito dividem o mesmo login. Quem decide
+   o que cada conta vê continua sendo o servidor, pelas tabelas.
+   A chave antiga continua lida e gravada para ninguém perder o
+   login que já tinha. */
+var AUTH_KEY = "congregacao-auth-v1";
+var AUTH_KEY_ANTIGA = "portal-designacoes-auth-v1";
 var TABLE = "portal_estado";
 /* Segurança (Camargo, 26/12/2026): o irmão Adriano lê e grava só a
    tabela dele (portal_adriano_estado: Cadastro + semanas), nunca a
@@ -395,12 +402,20 @@ function storeSession(d, emailFallback) {
     email: (jwtEmail(d && d.access_token) ||
       (d && d.user && d.user.email) || emailFallback || "").toLowerCase()
   };
-  try { localStorage.setItem(AUTH_KEY, JSON.stringify(session)); } catch (e) {}
+  try {
+    localStorage.setItem(AUTH_KEY, JSON.stringify(session));
+    localStorage.setItem(AUTH_KEY_ANTIGA, JSON.stringify(session));
+  } catch (e) {}
   return session;
 }
 function loadSession() {
   try {
     var s = JSON.parse(localStorage.getItem(AUTH_KEY) || "null");
+    var antiga = JSON.parse(
+      localStorage.getItem(AUTH_KEY_ANTIGA) || "null");
+    if (antiga && antiga.access_token &&
+        (!s || (antiga.expires_at || 0) > (s.expires_at || 0)))
+      s = antiga;
     var tokenEmail = s && jwtEmail(s.access_token).toLowerCase();
     if (s && s.access_token && tokenEmail) { s.email = tokenEmail; return s; }
   } catch (e) {}
@@ -408,7 +423,10 @@ function loadSession() {
 }
 function clearSession() {
   session = null;
-  try { localStorage.removeItem(AUTH_KEY); } catch (e) {}
+  try {
+    localStorage.removeItem(AUTH_KEY);
+    localStorage.removeItem(AUTH_KEY_ANTIGA);
+  } catch (e) {}
 }
 function ensureFresh() {
   if (!session) return Promise.reject({ authExpired: true });
