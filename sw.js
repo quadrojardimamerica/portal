@@ -1,10 +1,10 @@
-var CACHE = "portal-designacoes-v48";
+var CACHE = "portal-designacoes-v49";
 /* Sem internet depois de aberto/instalado (Camargo, 26/12/2026):
    guarda o aplicativo inteiro na instalação e abre dele quando a
    rede falha. Os dados e o que foi mexido sem subir ficam no
    aparelho (localStorage da página) e sincronizam quando a
    internet voltar. */
-var ARQUIVOS = ["./", "index.html", "estilo.css", "lista-discursos.js", "congregacoes-regiao.js", "publicacoes.js?v=43", "discursos.js?v=44", "cadastro.js?v=45", "calendario.js?v=46", "limpeza.js?v=47", "nvmc.js?v=48", "manifest.webmanifest",
+var ARQUIVOS = ["./", "index.html", "estilo.css", "lista-discursos.js", "congregacoes-regiao.js", "publicacoes.js?v=43", "discursos.js?v=44", "cadastro.js?v=45", "calendario.js?v=46", "limpeza.js?v=47", "nvmc.js?v=48", "mecanica.js?v=49", "manifest.webmanifest",
   "assets/S-38_T.pdf", "assets/pwa/icone-192.png",
   "assets/pwa/icone-512.png"];
 self.addEventListener("install", function (e) {
