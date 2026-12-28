@@ -148,7 +148,8 @@ function renderDiscursos() {
      cidades em ordem alfabética atrás de botões, uma aberta por
      vez, congregações em ordem alfabética dentro da cidade. */
   if (!d.congId) {
-    var vista = d.vista === "presidentes" ? "presidentes" : "congregacoes";
+    var vista = d.vista === "presidentes" ? "presidentes" :
+      d.vista === "agenda" ? "agenda" : "congregacoes";
     html += '<p class="dim">Congregações com quem trocamos oradores. ' +
       "Toque numa cidade para ver as congregações dela, ou busque " +
       "pelo nome.</p>";
@@ -158,7 +159,11 @@ function renderDiscursos() {
       '" id="disc-vista-cong">Congregações</button>' +
       '<button type="button" class="btn' +
       (vista === "presidentes" ? " primary" : "") +
-      '" id="disc-vista-pres">Presidentes</button></p>';
+      '" id="disc-vista-pres">Presidentes</button>' +
+      '<button type="button" class="btn' +
+      (vista === "agenda" ? " primary" : "") +
+      '" id="disc-vista-agenda">Agenda</button></p>';
+    if (vista === "agenda") return html + renderAgendaDiscursos(d, dados);
     if (vista === "presidentes") {
       html += '<p class="dim">Presidentes internos, do Cadastro de ' +
         "Privilégios: anciãos e servos ministeriais da nossa " +
@@ -427,6 +432,177 @@ function renderDiscursos() {
   }
   return html;
 }
+
+/* ----- Agenda de discursos (desenho aprovado para ver, 28/12/2026)
+   Meses do ano, datas de domingo, quem vem, presidente, quem sai,
+   e a folha do mês no modelo da foto de Camargo. */
+var DISC_MESES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho",
+  "Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+function discDomingos(ano, mes) {
+  var datas = [], dia = new Date(ano, mes, 1);
+  while (dia.getMonth() === mes) {
+    if (dia.getDay() === 0)
+      datas.push(ano + "-" + String(mes + 1).padStart(2, "0") + "-" +
+        String(dia.getDate()).padStart(2, "0"));
+    dia.setDate(dia.getDate() + 1);
+  }
+  return datas;
+}
+function discDataBonita(iso) {
+  var p = iso.split("-");
+  return p[2] + "/" + p[1] + "/" + p[0];
+}
+function discAgendaEntrada(dados, dataIso) {
+  var achada = null;
+  (dados.agenda || []).forEach(function (e) {
+    if (e.data === dataIso) achada = e;
+  });
+  return achada;
+}
+function discNomeCong(id) {
+  var c = congById(id);
+  return c ? c.nome + (c.cidade ? " — " + c.cidade : "") : "";
+}
+function renderAgendaDiscursos(d, dados) {
+  var ano = d.agendaAno || 2027;
+  var mes = d.agendaMes == null ? 0 : d.agendaMes;
+  var html = '<p class="dim">Reunião de fim de semana em ' + ano +
+    ": domingo às 16:30 (rodízio anual; perto do fim do ano " +
+    "Camargo confirma o horário do ano seguinte). Agenda das " +
+    "trocas de oradores. Escolha " +
+    "o mês, toque numa data e lance quem vem, o presidente e quem " +
+    "sai. A folha do mês sai pronta embaixo.</p>";
+  html += '<p class="rowflex"><button type="button" class="btn" ' +
+    'id="disc-agenda-ano-ant">← ' + (ano - 1) + "</button>" +
+    "<strong>" + ano + "</strong>" +
+    '<button type="button" class="btn" id="disc-agenda-ano-prox">' +
+    (ano + 1) + " →</button></p>";
+  html += '<p class="rowflex">';
+  DISC_MESES.forEach(function (nome, i) {
+    html += '<button type="button" class="btn disc-agenda-mes' +
+      (i === mes ? " primary" : "") + '" data-mes="' + i + '">' +
+      nome + "</button>";
+  });
+  html += "</p>";
+  var datas = discDomingos(ano, mes);
+  datas.forEach(function (dataIso) {
+    var e = discAgendaEntrada(dados, dataIso);
+    html += '<div class="card"><strong>Domingo ' +
+      discDataBonita(dataIso) + " · 16:30</strong>";
+    if (e && (e.vemOrador || e.saiOrador)) {
+      if (e.vemOrador)
+        html += "<p>Vem: <strong>" + esc(e.vemOrador) + "</strong> (" +
+          esc(discNomeCong(e.vemCongId)) + ") · Discurso nº " +
+          esc(e.vemNumero || "") + " — " + esc(e.vemTema || "") +
+          "<br>Presidente: " + esc(e.presidente || "") + "</p>";
+      if (e.saiOrador)
+        html += "<p>Sai: <strong>" + esc(e.saiOrador) +
+          "</strong> para " + esc(discNomeCong(e.saiCongId)) +
+          " · Discurso nº " + esc(e.saiNumero || "") + "</p>";
+    } else html += '<p class="dim">Nada combinado ainda.</p>';
+    if (canEdit())
+      html += '<p><button type="button" class="btn disc-agenda-data" ' +
+        'data-data="' + dataIso + '">' +
+        (e ? "Corrigir combinação" : "Combinar esta data") +
+        "</button></p>";
+    if (d.agendaData === dataIso && canEdit())
+      html += formularioAgenda(d, dados, dataIso, e || {});
+    html += "</div>";
+  });
+  html += '<div class="card"><h2>Discursos públicos — ' +
+    DISC_MESES[mes] + " de " + ano + "</h2>";
+  html += "<p><strong>Dia · Orador · Presidente · Tema · Congregação</strong></p>";
+  datas.forEach(function (dataIso) {
+    var e = discAgendaEntrada(dados, dataIso);
+    html += "<p>" + discDataBonita(dataIso) + " · " +
+      esc(e && e.vemOrador ? e.vemOrador : "—") + " · " +
+      esc(e && e.presidente ? e.presidente : "—") + " · " +
+      esc(e && e.vemTema ? "Nº " + e.vemNumero + " " + e.vemTema : "—") +
+      " · " + esc(e ? discNomeCong(e.vemCongId) || "—" : "—") + "</p>";
+  });
+  html += "<p><strong>Saída de oradores</strong></p>";
+  var saiu = false;
+  datas.forEach(function (dataIso) {
+    var e = discAgendaEntrada(dados, dataIso);
+    if (e && e.saiOrador) {
+      saiu = true;
+      html += "<p>" + discDataBonita(dataIso) + " · " +
+        esc(e.saiOrador) + " → " + esc(discNomeCong(e.saiCongId)) +
+        " · Discurso nº " + esc(e.saiNumero || "") + "</p>";
+    }
+  });
+  if (!saiu) html += '<p class="dim">Nenhuma saída combinada neste mês.</p>';
+  html += '<p><button type="button" class="btn" ' +
+    'id="disc-agenda-imprimir">Imprimir folha do mês</button></p></div>';
+  return html;
+}
+function opcoesCongregacoes(selecionada) {
+  var html = '<option value="">Escolha a congregação</option>';
+  discursosData().congregacoes.slice().sort(function (a, b) {
+    return String(a.cidade || "").localeCompare(String(b.cidade || ""), "pt-BR") ||
+      discOrdenaNome(a, b);
+  }).forEach(function (c) {
+    html += '<option value="' + esc(c.id) + '"' +
+      (c.id === selecionada ? " selected" : "") + ">" +
+      esc(c.nome + (c.cidade ? " — " + c.cidade : "")) + "</option>";
+  });
+  return html;
+}
+function formularioAgenda(d, dados, dataIso, e) {
+  var html = '<div class="card"><h3>Combinar domingo ' +
+    discDataBonita(dataIso) + "</h3>";
+  html += "<p><strong>Quem vem</strong></p>";
+  html += '<label>Congregação de onde vem<select id="disc-ag-vem-cong">' +
+    opcoesCongregacoes(d.agendaVemCong || e.vemCongId) + "</select></label>";
+  var cong = congById(d.agendaVemCong || e.vemCongId);
+  html += '<label>Orador que vem<select id="disc-ag-vem-orador">' +
+    '<option value="">Escolha o orador</option>';
+  if (cong) (cong.oradores || []).forEach(function (o) {
+    html += '<option value="' + esc(o.nome) + '"' +
+      (o.nome === e.vemOrador ? " selected" : "") + ">" +
+      esc(o.nome) + "</option>";
+  });
+  html += "</select></label>";
+  html += '<label>Discurso dele<select id="disc-ag-vem-discurso">' +
+    '<option value="">Escolha o discurso</option>';
+  if (cong) (cong.oradores || []).forEach(function (o) {
+    (o.discursos || []).forEach(function (dis) {
+      var valor = dis.numero + "|" + dis.tema;
+      html += '<option value="' + esc(valor) + '"' +
+        (String(dis.numero) === String(e.vemNumero || "") ? " selected" : "") +
+        ">Nº " + esc(dis.numero) + " — " + esc(dis.tema) +
+        " (" + esc(o.nome) + ")</option>";
+    });
+  });
+  html += "</select></label>";
+  html += '<label>Presidente<select id="disc-ag-presidente">' +
+    '<option value="">Escolha o presidente</option>';
+  presidentesInternos().forEach(function (b) {
+    html += '<option value="' + esc(b.name) + '"' +
+      (b.name === e.presidente ? " selected" : "") + ">" +
+      esc(b.name) + "</option>";
+  });
+  html += "</select></label>";
+  html += "<p><strong>Quem sai</strong></p>";
+  html += '<label>Orador nosso<select id="disc-ag-sai-orador">' +
+    '<option value="">Escolha o orador</option>';
+  presidentesInternos().forEach(function (b) {
+    html += '<option value="' + esc(b.name) + '"' +
+      (b.name === e.saiOrador ? " selected" : "") + ">" +
+      esc(b.name) + "</option>";
+  });
+  html += "</select></label>";
+  html += '<label>Para qual congregação<select id="disc-ag-sai-cong">' +
+    opcoesCongregacoes(e.saiCongId) + "</select></label>";
+  html += '<label>Número do discurso dele<input id="disc-ag-sai-numero" ' +
+    'type="number" inputmode="numeric" value="' +
+    esc(e.saiNumero || "") + '"></label>';
+  html += '<p><button type="button" class="btn primary" ' +
+    'id="disc-ag-salvar">Salvar combinação</button> ' +
+    '<button type="button" class="btn" id="disc-ag-cancelar">' +
+    "Cancelar</button></p></div>";
+  return html;
+}
 function wireDiscursos() {
   var d = ui.disc;
   function rerender() { render(); }
@@ -460,6 +636,76 @@ function wireDiscursos() {
   var vistaPres = $("#disc-vista-pres");
   if (vistaPres) vistaPres.onclick = function () {
     d.vista = "presidentes"; rerender();
+  };
+
+  var vistaAgenda = $("#disc-vista-agenda");
+  if (vistaAgenda) vistaAgenda.onclick = function () {
+    d.vista = "agenda"; rerender();
+  };
+  var anoAnt = $("#disc-agenda-ano-ant");
+  if (anoAnt) anoAnt.onclick = function () {
+    d.agendaAno = (d.agendaAno || 2027) - 1; d.agendaData = null; rerender();
+  };
+  var anoProx = $("#disc-agenda-ano-prox");
+  if (anoProx) anoProx.onclick = function () {
+    d.agendaAno = (d.agendaAno || 2027) + 1; d.agendaData = null; rerender();
+  };
+  document.querySelectorAll(".disc-agenda-mes").forEach(function (btn) {
+    btn.onclick = function () {
+      d.agendaMes = Number(btn.getAttribute("data-mes"));
+      d.agendaData = null; rerender();
+    };
+  });
+  document.querySelectorAll(".disc-agenda-data").forEach(function (btn) {
+    btn.onclick = function () {
+      d.agendaData = btn.getAttribute("data-data");
+      d.agendaVemCong = null; rerender();
+    };
+  });
+  var vemCong = $("#disc-ag-vem-cong");
+  if (vemCong) vemCong.onchange = function () {
+    d.agendaVemCong = vemCong.value; rerender();
+  };
+  var agCancelar = $("#disc-ag-cancelar");
+  if (agCancelar) agCancelar.onclick = function () {
+    d.agendaData = null; rerender();
+  };
+  var agImprimir = $("#disc-agenda-imprimir");
+  if (agImprimir) agImprimir.onclick = function () { window.print(); };
+  var agSalvar = $("#disc-ag-salvar");
+  if (agSalvar) agSalvar.onclick = function () {
+    var dados = discursosData();
+    if (!dados.agenda) dados.agenda = [];
+    var discurso = ($("#disc-ag-vem-discurso").value || "").split("|");
+    var entrada = {
+      data: d.agendaData,
+      vemCongId: $("#disc-ag-vem-cong").value,
+      vemOrador: $("#disc-ag-vem-orador").value,
+      vemNumero: discurso[0] || "", vemTema: discurso[1] || "",
+      presidente: $("#disc-ag-presidente").value,
+      saiOrador: $("#disc-ag-sai-orador").value,
+      saiCongId: $("#disc-ag-sai-cong").value,
+      saiNumero: ($("#disc-ag-sai-numero").value || "").trim()
+    };
+    if (entrada.vemOrador && entrada.saiOrador &&
+        entrada.vemOrador === entrada.saiOrador) {
+      d.error = "O mesmo irmão não pode vir e sair no mesmo dia.";
+      rerender(); return;
+    }
+    var repetido = dados.agenda.some(function (e) {
+      return e.data !== entrada.data && entrada.vemNumero &&
+        String(e.vemNumero) === String(entrada.vemNumero);
+    });
+    dados.agenda = dados.agenda.filter(function (e) {
+      return e.data !== entrada.data;
+    });
+    dados.agenda.push(entrada);
+    d.agendaData = null; d.error = "";
+    d.notice = "Combinação de " + discDataBonita(entrada.data) +
+      " salva." + (repetido
+        ? " Atenção: esse discurso já foi combinado em outra data."
+        : "");
+    saveData(); rerender();
   };
   var editCong = $("#disc-edit-cong");
   if (editCong) editCong.onclick = function () {
