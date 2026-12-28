@@ -449,3 +449,12 @@ button.clean-box[aria-pressed="true"]{outline:3px solid var(--accent);
   .sheet{border:0;border-radius:0;margin:0;padding:0}
   .band,.monthname{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+
+/* Aba Discursos (27/12/2026): caixinha simples dos formulários e da
+   lista de discursos, no mesmo padrão visual do Portal. */
+.card{background:var(--surface);border:1px solid var(--border);
+  border-radius:.75rem;padding:.8rem 1rem;margin:.6rem 0}
+.card label{display:block;font-weight:600;margin:.4rem 0}
+.card input,.card select{display:block;width:100%;margin-top:.25rem;
+  padding:.5rem .7rem;border:1px solid var(--border);border-radius:.6rem;
+  background:var(--bg)}
