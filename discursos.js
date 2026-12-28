@@ -46,7 +46,10 @@ function discursosData() {
       data.discursos.congregacoes.forEach(function (c) {
         if (c.nome === item.nome && c.cidade === item.cidade) {
           if (item.endereco && (!c.endereco ||
-              c.endereco.indexOf("R. 8, 29, Jardim Village") === 0)) {
+              c.endereco.indexOf("R. 8, 29, Jardim Village") === 0 ||
+              c.endereco.indexOf("Av. Seis A, 690") === 0 ||
+              c.endereco.indexOf("R. Nove, 511") === 0 ||
+              c.endereco.indexOf("R. Treze, 1714") === 0)) {
             /* Rua 8 JV (Jardim Village), não Rua 8 JA (Jardim
                América): correção de Camargo em 28/12/2026. */
             if (c.endereco !== item.endereco) {
