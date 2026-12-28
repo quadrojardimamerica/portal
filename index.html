@@ -99,6 +99,7 @@
 </head>
 <body>
 <div id="root"></div>
+<script src="lista-discursos.js"></script>
 <script>
 "use strict";
 /* ===== Portal das Designações (GitHub Pages) =====
@@ -7935,9 +7936,16 @@ function renderDiscursos() {
   if (canEdit()) {
     if (d.addDiscurso) {
       html += '<div class="card"><label>Número do discurso' +
-        '<input id="disc-numero" type="number" inputmode="numeric" min="1">' +
-        "</label><label>Tema" +
-        '<input id="disc-tema" type="text" autocomplete="off"></label>' +
+        '<input id="disc-numero" type="number" inputmode="numeric" min="1" ' +
+        'list="disc-lista-numeros" placeholder="Ex.: 1"></label>' +
+        '<datalist id="disc-lista-numeros">' +
+        LISTA_DISCURSOS.map(function (item) {
+          return '<option value="' + item.numero + '">' +
+            esc(item.tema) + "</option>";
+        }).join("") + "</datalist>" +
+        '<label>Tema' +
+        '<input id="disc-tema" type="text" autocomplete="off" ' +
+        'placeholder="O tema vem sozinho pelo número"></label>' +
         '<p><button type="button" class="btn primary" id="disc-salvar">' +
         "Salvar discurso</button> " +
         '<button type="button" class="btn" id="disc-cancelar">' +
@@ -8020,6 +8028,14 @@ function wireDiscursos() {
   var cancelarDiscurso = $("#disc-cancelar");
   if (cancelarDiscurso) cancelarDiscurso.onclick = function () {
     d.addDiscurso = false; rerender();
+  };
+  var campoNumero = $("#disc-numero");
+  if (campoNumero) campoNumero.oninput = function () {
+    var achado = null;
+    LISTA_DISCURSOS.forEach(function (item) {
+      if (String(item.numero) === campoNumero.value.trim()) achado = item;
+    });
+    if (achado) $("#disc-tema").value = achado.tema;
   };
   var salvarDiscurso = $("#disc-salvar");
   if (salvarDiscurso) salvarDiscurso.onclick = function () {
