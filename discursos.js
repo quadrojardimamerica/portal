@@ -37,6 +37,25 @@ function discursosData() {
     data.discursos.regiaoCadastrada = true;
     saveData();
   }
+  /* Endereço/telefone conhecidos completam o que está em branco,
+     igual ao espaço, sem apagar correção feita à mão. */
+  if (window.CONGREGACOES_REGIAO && data.discursos.congregacoes) {
+    var completou = false;
+    CONGREGACOES_REGIAO.forEach(function (item) {
+      if (!item.endereco && !item.telefone) return;
+      data.discursos.congregacoes.forEach(function (c) {
+        if (c.nome === item.nome && c.cidade === item.cidade) {
+          if (item.endereco && !c.endereco) {
+            c.endereco = item.endereco; completou = true;
+          }
+          if (item.telefone && !c.telefone) {
+            c.telefone = item.telefone; completou = true;
+          }
+        }
+      });
+    });
+    if (completou) saveData();
+  }
   if (!data.discursos.congregacoes) data.discursos.congregacoes = [];
   if (!data.discursos.agenda) data.discursos.agenda = [];
   return data.discursos;
@@ -67,6 +86,13 @@ function presidentesInternos() {
     return String(a.name).localeCompare(String(b.name), "pt-BR");
   });
 }
+function discSemAcento(s) {
+  return String(s || "").normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+function discOrdenaNome(a, b) {
+  return String(a.nome).localeCompare(String(b.nome), "pt-BR");
+}
 function renderDiscursos() {
   var d = ui.disc;
   var dados = discursosData();
@@ -76,34 +102,123 @@ function renderDiscursos() {
   if (d.error)
     html += '<p class="errorbox" role="alert">' + esc(d.error) + "</p>";
 
-  /* Nível 1: congregações */
+  /* Nível 1: congregações por cidade, igualzinho ao espaço
+     (Camargo, 28/12/2026): busca por nome ou cidade sem acento,
+     cidades em ordem alfabética atrás de botões, uma aberta por
+     vez, congregações em ordem alfabética dentro da cidade. */
   if (!d.congId) {
+    var vista = d.vista === "presidentes" ? "presidentes" : "congregacoes";
     html += '<p class="dim">Congregações com quem trocamos oradores. ' +
-      "Toque numa congregação para ver os oradores dela.</p>";
-    if (!dados.congregacoes.length)
-      html += '<p class="notice">Nenhuma congregação ainda. ' +
-        "Adicione a primeira no botão abaixo.</p>";
-    dados.congregacoes.slice().sort(function (a, b) {
-      return String(a.nome).localeCompare(String(b.nome), "pt-BR");
-    }).forEach(function (c) {
-      var qtd = (c.oradores || []).length;
-      html += '<p><button type="button" class="btn block disc-cong" ' +
-        'data-id="' + esc(c.id) + '">' + esc(c.nome) +
-        ' <span class="dim">(' + qtd +
-        (qtd === 1 ? " orador" : " oradores") + ")</span></button></p>";
+      "Toque numa cidade para ver as congregações dela, ou busque " +
+      "pelo nome.</p>";
+    html += '<p class="rowflex">' +
+      '<button type="button" class="btn' +
+      (vista === "congregacoes" ? " primary" : "") +
+      '" id="disc-vista-cong">Congregações</button>' +
+      '<button type="button" class="btn' +
+      (vista === "presidentes" ? " primary" : "") +
+      '" id="disc-vista-pres">Presidentes</button></p>';
+    if (vista === "presidentes") {
+      html += '<p class="dim">Presidentes internos, do Cadastro de ' +
+        "Privilégios: anciãos e servos ministeriais da nossa " +
+        "congregação.</p>";
+      presidentesInternos().forEach(function (b) {
+        var priv = (b.privileges || []).indexOf("anciao") >= 0
+          ? "Ancião" : "Servo ministerial";
+        html += '<div class="card"><strong>' + esc(b.name) +
+          '</strong> <span class="dim">' + priv + "</span></div>";
+      });
+      return html;
+    }
+    var cidades = {};
+    dados.congregacoes.forEach(function (c) {
+      var cidade = c.cidade || "Sem cidade";
+      if (!cidades[cidade]) cidades[cidade] = [];
+      cidades[cidade].push(c);
     });
+    var nomesCidades = Object.keys(cidades).sort(function (a, b) {
+      if (a === "Sem cidade") return 1;
+      if (b === "Sem cidade") return -1;
+      return a.localeCompare(b, "pt-BR");
+    });
+    html += '<p class="dim">' + dados.congregacoes.length +
+      " congregação(ões) em " + nomesCidades.length +
+      " cidade(s).</p>";
+    html += '<label>Buscar congregação' +
+      '<input id="disc-busca" type="search" autocomplete="off" ' +
+      'placeholder="Nome da congregação ou da cidade" value="' +
+      esc(d.busca || "") + '"></label>';
+    function linhaCong(c, mostrarCidade) {
+      var qtd = (c.oradores || []).length;
+      var discursos = 0;
+      (c.oradores || []).forEach(function (o) {
+        discursos += (o.discursos || []).length;
+      });
+      return '<p><button type="button" class="btn block disc-cong" ' +
+        'data-id="' + esc(c.id) + '">' + esc(c.nome) +
+        (mostrarCidade && c.cidade
+          ? ' <span class="dim">— ' + esc(c.cidade) + "</span>" : "") +
+        ' <span class="dim">(' + qtd +
+        (qtd === 1 ? " orador" : " oradores") + " · " + discursos +
+        (discursos === 1 ? " discurso" : " discursos") +
+        ")</span></button></p>";
+    }
+    var busca = discSemAcento(d.busca || "").trim();
+    if (busca) {
+      var achadas = dados.congregacoes.filter(function (c) {
+        return discSemAcento(c.nome + " " + (c.cidade || ""))
+          .indexOf(busca) >= 0;
+      }).sort(function (a, b) {
+        var porCidade = String(a.cidade || "")
+          .localeCompare(String(b.cidade || ""), "pt-BR");
+        return porCidade || discOrdenaNome(a, b);
+      });
+      html += '<p class="dim">' + achadas.length +
+        " congregação(ões) achada(s). " +
+        '<button type="button" class="btn small" id="disc-busca-limpar">' +
+        "Limpar busca</button></p>";
+      if (!achadas.length)
+        html += '<p class="notice">Nenhuma congregação achada para “' +
+          esc(d.busca) + "”.</p>";
+      achadas.forEach(function (c) { html += linhaCong(c, true); });
+    } else {
+      nomesCidades.forEach(function (cidade) {
+        var lista = cidades[cidade].slice().sort(discOrdenaNome);
+        var aberta = d.cidadeAberta === cidade;
+        html += '<p><button type="button" class="btn block' +
+          (aberta ? " primary" : "") + ' disc-cidade" data-cidade="' +
+          esc(cidade) + '">' + esc(cidade) +
+          ' <span class="dim">(' + lista.length +
+          (lista.length === 1 ? " congregação" : " congregações") +
+          ") " + (aberta ? "▾" : "▸") + "</span></button></p>";
+        if (aberta)
+          lista.forEach(function (c) { html += linhaCong(c, false); });
+      });
+    }
     if (canEdit()) {
       if (d.addCong) {
         html += '<div class="card"><label>Nome da congregação' +
           '<input id="disc-cong-nome" type="text" autocomplete="off" ' +
           'placeholder="Nome da congregação"></label>' +
+          '<label>Cidade (se quiser)' +
+          '<input id="disc-cong-cidade" type="text" autocomplete="off" ' +
+          'placeholder="Cidade"></label>' +
+          '<label>Endereço do Salão do Reino (se tiver)' +
+          '<input id="disc-cong-endereco" type="text" autocomplete="off" ' +
+          'placeholder="Rua, número, bairro e CEP"></label>' +
+          '<label>Telefone de contato (se tiver)' +
+          '<input id="disc-cong-telefone" type="tel" autocomplete="off" ' +
+          'placeholder="(19) 90000-0000"></label>' +
+          '<label>Horário das reuniões (se tiver)' +
+          '<input id="disc-cong-horario" type="text" autocomplete="off" ' +
+          'placeholder="Ex.: quinta 19h30 e domingo 9h30"></label>' +
           '<p><button type="button" class="btn primary" id="disc-cong-salvar">' +
           "Salvar congregação</button> " +
           '<button type="button" class="btn" id="disc-cong-cancelar">' +
           "Cancelar</button></p></div>";
       } else {
         html += '<p><button type="button" class="btn primary" ' +
-          'id="disc-cong-add">Adicionar congregação</button></p>';
+          'id="disc-cong-add">+ Adicionar congregação</button></p>';
       }
     }
     return html;
@@ -111,8 +226,61 @@ function renderDiscursos() {
 
   var cong = congById(d.congId);
   if (!cong) { d.congId = null; return renderDiscursos(); }
+  var tituloCong = cong.cidade && cong.cidade !== cong.nome
+    ? cong.nome + " — " + cong.cidade : cong.nome;
   html += '<p><button type="button" class="btn" id="disc-voltar-cong">' +
-    "← Congregações</button></p><h2>" + esc(cong.nome) + "</h2>";
+    "← Congregações</button></p><h2>" + esc(tituloCong) + "</h2>";
+  if (!d.oradorId) {
+    if (cong.endereco || cong.telefone || cong.horario) {
+      html += '<div class="card">';
+      if (cong.endereco) {
+        var gps = "https://www.google.com/maps/search/?api=1&query=" +
+          encodeURIComponent(cong.endereco +
+            (cong.cidade ? ", " + cong.cidade : "") + ", SP");
+        html += "<p><strong>Endereço:</strong> " + esc(cong.endereco) +
+          (cong.cidade ? ", " + esc(cong.cidade) : "") +
+          ' <a href="' + gps + '" target="_blank" rel="noreferrer">' +
+          "Abrir no GPS</a></p>";
+      }
+      if (cong.telefone)
+        html += "<p><strong>Telefone:</strong> " +
+          '<a href="tel:' + esc(String(cong.telefone).replace(/[^0-9+]/g, "")) +
+          '">' + esc(cong.telefone) + "</a></p>";
+      if (cong.horario)
+        html += "<p><strong>Horário das reuniões:</strong> " +
+          esc(cong.horario) + "</p>";
+      html += "</div>";
+    } else {
+      html += '<p class="notice">Endereço, telefone e horário das ' +
+        "reuniões ainda não colocados.</p>";
+    }
+    if (canEdit()) {
+      if (d.editCong) {
+        html += '<div class="card"><label>Nome da congregação' +
+          '<input id="disc-edit-nome" type="text" autocomplete="off" value="' +
+          esc(cong.nome) + '"></label>' +
+          '<label>Cidade (se quiser)' +
+          '<input id="disc-edit-cidade" type="text" autocomplete="off" value="' +
+          esc(cong.cidade || "") + '"></label>' +
+          '<label>Endereço do Salão do Reino (se tiver)' +
+          '<input id="disc-edit-endereco" type="text" autocomplete="off" value="' +
+          esc(cong.endereco || "") + '"></label>' +
+          '<label>Telefone de contato (se tiver)' +
+          '<input id="disc-edit-telefone" type="tel" autocomplete="off" value="' +
+          esc(cong.telefone || "") + '"></label>' +
+          '<label>Horário das reuniões (se tiver)' +
+          '<input id="disc-edit-horario" type="text" autocomplete="off" value="' +
+          esc(cong.horario || "") + '"></label>' +
+          '<p><button type="button" class="btn primary" id="disc-edit-salvar">' +
+          "Salvar correção</button> " +
+          '<button type="button" class="btn" id="disc-edit-cancelar">' +
+          "Cancelar</button></p></div>";
+      } else {
+        html += '<p><button type="button" class="btn" id="disc-edit-cong">' +
+          "Corrigir congregação</button></p>";
+      }
+    }
+  }
 
   /* Nível 2: oradores da congregação */
   if (!d.oradorId) {
@@ -202,6 +370,55 @@ function renderDiscursos() {
 function wireDiscursos() {
   var d = ui.disc;
   function rerender() { render(); }
+  var campoBusca = $("#disc-busca");
+  if (campoBusca) campoBusca.oninput = function () {
+    d.busca = campoBusca.value;
+    var pos = campoBusca.selectionStart;
+    rerender();
+    var novo = $("#disc-busca");
+    if (novo) { novo.focus(); try { novo.setSelectionRange(pos, pos); } catch (e) {} }
+  };
+  var limparBusca = $("#disc-busca-limpar");
+  if (limparBusca) limparBusca.onclick = function () {
+    d.busca = ""; rerender();
+  };
+  document.querySelectorAll(".disc-cidade").forEach(function (btn) {
+    btn.onclick = function () {
+      var cidade = btn.getAttribute("data-cidade");
+      d.cidadeAberta = d.cidadeAberta === cidade ? null : cidade;
+      rerender();
+    };
+  });
+  var vistaCong = $("#disc-vista-cong");
+  if (vistaCong) vistaCong.onclick = function () {
+    d.vista = "congregacoes"; rerender();
+  };
+  var vistaPres = $("#disc-vista-pres");
+  if (vistaPres) vistaPres.onclick = function () {
+    d.vista = "presidentes"; rerender();
+  };
+  var editCong = $("#disc-edit-cong");
+  if (editCong) editCong.onclick = function () {
+    d.editCong = true; rerender();
+  };
+  var editCancelar = $("#disc-edit-cancelar");
+  if (editCancelar) editCancelar.onclick = function () {
+    d.editCong = false; rerender();
+  };
+  var editSalvar = $("#disc-edit-salvar");
+  if (editSalvar) editSalvar.onclick = function () {
+    var cong = congById(d.congId);
+    var nome = ($("#disc-edit-nome").value || "").trim();
+    if (!nome) { d.error = "Escreva o nome da congregação."; rerender(); return; }
+    cong.nome = nome;
+    cong.cidade = ($("#disc-edit-cidade").value || "").trim();
+    cong.endereco = ($("#disc-edit-endereco").value || "").trim();
+    cong.telefone = ($("#disc-edit-telefone").value || "").trim();
+    cong.horario = ($("#disc-edit-horario").value || "").trim();
+    d.editCong = false; d.error = "";
+    d.notice = "Congregação corrigida.";
+    saveData(); rerender();
+  };
   document.querySelectorAll(".disc-cong").forEach(function (btn) {
     btn.onclick = function () {
       d.congId = btn.getAttribute("data-id");
@@ -235,7 +452,12 @@ function wireDiscursos() {
     var nome = ($("#disc-cong-nome").value || "").trim();
     if (!nome) { d.error = "Escreva o nome da congregação."; rerender(); return; }
     discursosData().congregacoes.push({
-      id: novoIdDisc("cong"), nome: nome, oradores: []
+      id: novoIdDisc("cong"), nome: nome,
+      cidade: ($("#disc-cong-cidade").value || "").trim(),
+      endereco: ($("#disc-cong-endereco").value || "").trim(),
+      telefone: ($("#disc-cong-telefone").value || "").trim(),
+      horario: ($("#disc-cong-horario").value || "").trim(),
+      oradores: []
     });
     d.addCong = false; d.error = "";
     d.notice = "Congregação " + nome + " adicionada.";
