@@ -458,3 +458,70 @@ button.clean-box[aria-pressed="true"]{outline:3px solid var(--accent);
 .card input,.card select{display:block;width:100%;margin-top:.25rem;
   padding:.5rem .7rem;border:1px solid var(--border);border-radius:.6rem;
   background:var(--bg)}
+
+/* Aba Pedidos e Entregas de Publicações (28/12/2026): código em
+   arquivo próprio, publicacoes.js; visual no padrão do Portal,
+   tela limpa e necessário atrás de botões. */
+.pub-tabs,.pub-listas{display:grid;gap:.5rem;margin:1rem 0}
+.pub-tabs{grid-template-columns:repeat(4,1fr)}
+.pub-listas{grid-template-columns:repeat(3,1fr)}
+.pub-tabs button,.pub-listas button{border:2px solid var(--accent);
+  background:var(--surface);color:var(--text);border-radius:.75rem;
+  padding:.7rem .3rem;font-weight:700}
+.pub-tabs button[aria-pressed="true"],
+.pub-listas button[aria-pressed="true"]{background:var(--accent);
+  color:var(--on-accent)}
+.pub-fam{border-top:1px solid var(--border);padding:.8rem 0}
+.pub-fam h3{margin:0 0 .5rem;font-size:1.1rem}
+.pub-homem{color:#1d4ed8}
+.pub-mulher{color:#be185d}
+@media (prefers-color-scheme:dark){
+  .pub-homem{color:#93c5fd}
+  .pub-mulher{color:#f9a8d4}
+}
+.pub-quads{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));
+  gap:.5rem}
+.pub-quad{border:2px solid var(--border);border-radius:.75rem;
+  padding:.5rem;text-align:center}
+.pub-quad-nome{font-weight:700;font-size:.92rem;min-height:2.2rem}
+.pub-quad-ctl{display:flex;align-items:center;justify-content:space-between}
+.pub-q{font-size:1.6rem;font-weight:800}
+.pub-round{width:2.9rem;height:2.9rem;border-radius:50%;border:0;
+  color:#fff;font-size:1.6rem;padding:0}
+.pub-round.minus{background:var(--border);color:var(--text)}
+.pub-entregue{display:flex;align-items:center;gap:.7rem;width:100%;
+  text-align:left;border:1px solid var(--border);
+  background:var(--surface);color:var(--text);border-radius:.75rem;
+  padding:.7rem .9rem;margin:.4rem 0;font-weight:600}
+.pub-quadrinho{flex-shrink:0;width:2rem;height:2rem;
+  border:2px solid var(--dim);border-radius:.45rem;
+  display:flex;align-items:center;justify-content:center;
+  font-size:1.4rem;font-weight:800;color:#fff}
+.pub-entregue.feito{border-color:var(--green-border);
+  background:var(--green-bg)}
+.pub-entregue.feito .pub-quadrinho{background:#15803d;
+  border-color:#15803d}
+.pub-check{display:flex;align-items:center;gap:.5rem;font-weight:600}
+.pub-check input{width:1.4rem;height:1.4rem;min-height:0}
+.pub-confirm{border-color:var(--amber-border);background:var(--amber-bg)}
+.pub-linha{padding:.45rem 0;border-bottom:1px solid var(--border)}
+.pub-fambox{display:inline-block;border:2px solid var(--border);
+  background:var(--bg);border-radius:.75rem;padding:.4rem .6rem;
+  margin:0 .5rem .6rem 0;vertical-align:top}
+.pub-fambox span{display:inline-block;background:var(--surface);
+  border:1px solid var(--border);border-radius:999px;
+  padding:.15rem .6rem;margin:.15rem;font-weight:600}
+.pub-grupo-head{border-radius:.9rem;padding:1rem;color:#10231b;
+  margin:0 0 .7rem}
+.pub-grupo-head h2{margin:0;font-size:1.5rem}
+.pub-grupo-head p{margin:.2rem 0;font-weight:600}
+.pub-grupo-qtd{float:right;font-size:1rem}
+.pub-g1{background:linear-gradient(160deg,#bae6fd,#7dd3fc)}
+.pub-g2{background:linear-gradient(160deg,#fef3c7,#fcd34d)}
+.pub-g3{background:linear-gradient(160deg,#bbf7d0,#4ade80)}
+.pub-g4{background:linear-gradient(160deg,#fbcfe8,#f9a8d4)}
+.pub-g5{background:linear-gradient(160deg,#fed7aa,#fdba74)}
+.pub-cor{width:2.5rem;height:2.5rem;border-radius:50%;padding:0;
+  border:3px solid transparent}
+.pub-cor.on{border-color:var(--text)}
+.pub-sug{margin:.2rem .2rem 0 0}

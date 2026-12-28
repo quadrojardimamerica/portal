@@ -36,15 +36,16 @@
   - Nenhuma senha fica escrita nesta página: cada um cria a própria
     senha pelo link do convite ou do "Esqueci minha senha", na tela
     do Portal.
-  - Territórios e Pedidos e Entregas de Publicações (Camargo
-    autorizou trazer os dois em 24/12/2026) abrem dentro do Portal,
-    embutidos na área da aba, com botão discreto "Abrir em tela
-    cheia" para o link separado. Sem copiar dados e sem tabela nova:
-    Territórios continua na tabela app_state (Camargo e Jamenson
-    administradores, dirigentes limitados), Publicações na
-    publicacoes_estado (só o Camargo) e o Portal na portal_estado.
-    Os aplicativos separados continuam funcionando; nada é apagado
-    até o aval do Camargo. O Adriano não vê essas duas abas.
+  - Territórios (Camargo autorizou trazer em 24/12/2026) abre
+    dentro do Portal, embutido na área da aba, com botão discreto
+    "Abrir em tela cheia" para o link separado, na tabela app_state
+    (Camargo e Jamenson administradores, dirigentes limitados).
+  - Pedidos e Entregas de Publicações virou aba de verdade dentro
+    do Portal em 28/12/2026, em arquivo próprio (publicacoes.js),
+    na tabela publicacoes_estado (só o Camargo), sem pedir senha
+    de novo. O Portal fica na portal_estado. Os aplicativos
+    separados continuam funcionando; nada é apagado até o aval do
+    Camargo. O Adriano não vê essas duas abas.
 
   DADOS: ficam na tabela portal_estado (linha id = 'portal', coluna
   dados, no formato {brothers, weeks, mechanical, events}). Os campos
@@ -101,6 +102,7 @@
 <div id="root"></div>
 <script src="lista-discursos.js"></script>
 <script src="congregacoes-regiao.js"></script>
+<script src="publicacoes.js"></script>
 <script>
 "use strict";
 /* ===== Portal das Designações (GitHub Pages) =====
@@ -149,23 +151,24 @@ var TABS = [
   "Som",
   "Territórios"
 ];
-/* Territórios e Pedidos e Entregas de Publicações dentro do Portal
-   (Camargo autorizou trazer os dois em 24/12/2026): as abas abrem os
-   aplicativos de verdade embutidos na área da aba, sem copiar dado
-   nenhum e sem tabela nova. Os dados, as regras e as permissões
-   continuam exatamente os de hoje — Territórios na tabela app_state,
-   com Camargo e Jamenson administradores e dirigentes limitados;
-   Publicações na tabela publicacoes_estado, só do Camargo; o Portal
-   na portal_estado. Os aplicativos separados continuam funcionando
-   nos mesmos endereços, e o botão "Abrir em tela cheia" abre o link
+/* Territórios dentro do Portal (Camargo autorizou trazer em
+   24/12/2026): a aba abre o aplicativo de verdade embutido na área
+   da aba, sem copiar dado nenhum e sem tabela nova. Os dados, as
+   regras e as permissões continuam exatamente os de hoje —
+   Territórios na tabela app_state, com Camargo e Jamenson
+   administradores e dirigentes limitados; o Portal na
+   portal_estado. O aplicativo separado continua funcionando no
+   mesmo endereço, e o botão "Abrir em tela cheia" abre o link
    separado numa aba nova. Nada é apagado até o aval do Camargo,
    depois de ele e o irmão Jamenson conferirem tudo no Portal. O
-   irmão Adriano não vê estas abas: continua só com o Cadastro de
+   irmão Adriano não vê esta aba: continua só com o Cadastro de
    Privilégios e Nossa Vida e Ministério Cristão. */
+/* Pedidos e Entregas de Publicações saiu daqui em 28/12/2026: virou
+   aba de verdade dentro do Portal, em arquivo próprio
+   (publicacoes.js), lendo e gravando na tabela publicacoes_estado
+   com a sessão já aberta, sem pedir senha de novo. O aplicativo
+   separado continua funcionando no endereço de sempre. */
 var EXTERNAL = {
-  "Pedidos e Entregas de Publicações": {
-    url: "https://quadrojardimamerica.github.io/publicacoes/"
-  },
   "Territórios": {
     url: "https://quadrojardimamerica.github.io/territorios/"
   }
@@ -798,6 +801,7 @@ function doLogout() {
   dataVersion++;
   var token = session && session.access_token;
   clearSession(); data = null; saveState = ""; saveDirty = false;
+  if (typeof pubReset === "function") pubReset();
   ui.tab = TABS[0]; ui.cad.selectedId = null;
   ui.nvmc.monthKey = null; ui.nvmc.weekKey = null; ui.nvmc.openSlot = null;
   ui.nvmc.showManual = false; ui.nvmc.manual = null; ui.nvmc.manualNotice = "";
@@ -897,8 +901,13 @@ function render() {
   wireModals();
 }
 function renderContent() {
-  /* Territórios e Publicações são os aplicativos de verdade embutidos,
-     com dados e login próprios: abrem direto na aba, sem esperar os
+  /* Pedidos e Entregas de Publicações é aba de verdade dentro do
+     Portal (publicacoes.js, 28/12/2026): abre direto, sem esperar
+     os dados das designações carregarem e sem pedir senha de novo. */
+  if (ui.tab === "Pedidos e Entregas de Publicações")
+    return renderPublicacoes();
+  /* Territórios é o aplicativo de verdade embutido,
+     com dados e login próprios: abre direto na aba, sem esperar os
      dados do Portal (portal_estado) carregarem. Quem chega aqui já
      entrou no Portal e tem a aba liberada — o irmão Adriano não tem. */
   var ext = EXTERNAL[ui.tab];
@@ -963,6 +972,7 @@ function wireContent() {
       window.addEventListener("orientationchange", fitEmbedFrame);
     }
   }
+  if (ui.tab === "Pedidos e Entregas de Publicações") wirePublicacoes();
   if (ui.tab === "Cadastro de Privilégios dos Irmãos") wireCadastro();
   if (ui.tab === "Calendário de Eventos Especiais") wireCalendario();
   if (ui.tab === "Designação Mecânica") wireMecanica();
