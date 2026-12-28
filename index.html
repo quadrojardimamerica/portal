@@ -100,6 +100,7 @@
 <body>
 <div id="root"></div>
 <script src="lista-discursos.js"></script>
+<script src="congregacoes-regiao.js"></script>
 <script>
 "use strict";
 /* ===== Portal das Designações (GitHub Pages) =====
@@ -7795,6 +7796,18 @@ function parseInviteHash() {
    Dados em data.discursos; salvar pelo saveData() de sempre. */
 function discursosData() {
   if (!data.discursos) data.discursos = { congregacoes: [], agenda: [] };
+  if (!data.discursos.regiaoCadastrada && window.CONGREGACOES_REGIAO) {
+    CONGREGACOES_REGIAO.forEach(function (item) {
+      var existe = data.discursos.congregacoes.some(function (c) {
+        return c.nome === item.nome && c.cidade === item.cidade;
+      });
+      if (!existe) data.discursos.congregacoes.push({
+        id: novoId(), nome: item.nome, cidade: item.cidade, oradores: []
+      });
+    });
+    data.discursos.regiaoCadastrada = true;
+    saveData();
+  }
   if (!data.discursos.congregacoes) data.discursos.congregacoes = [];
   if (!data.discursos.agenda) data.discursos.agenda = [];
   return data.discursos;
