@@ -509,29 +509,41 @@ function renderAgendaDiscursos(d, dados) {
       html += formularioAgenda(d, dados, dataIso, e || {});
     html += "</div>";
   });
-  html += '<div class="card"><h2>Discursos públicos — ' +
-    DISC_MESES[mes] + " de " + ano + "</h2>";
-  html += "<p><strong>Dia · Orador · Presidente · Tema · Congregação</strong></p>";
+  /* Folha idêntica ao modelo da foto de Camargo (28/12/2026):
+     Discursos Públicos, blocos Dia/Tema/Orador/Congregação/
+     Presidente, Saída de Oradores e rodapé da congregação. */
+  html += '<div class="card"><h2 style="text-align:center">' +
+    "Discursos Públicos</h2>";
   datas.forEach(function (dataIso) {
     var e = discAgendaEntrada(dados, dataIso);
-    html += "<p>" + discDataBonita(dataIso) + " · " +
-      esc(e && e.vemOrador ? e.vemOrador : "—") + " · " +
-      esc(e && e.presidente ? e.presidente : "—") + " · " +
-      esc(e && e.vemTema ? "Nº " + e.vemNumero + " " + e.vemTema : "—") +
-      " · " + esc(e ? discNomeCong(e.vemCongId) || "—" : "—") + "</p>";
+    var p = dataIso.split("-");
+    var diaExtenso = Number(p[2]) + " de " +
+      DISC_MESES[Number(p[1]) - 1].toLowerCase() + " de " + p[0];
+    html += "<p>Dia: " + diaExtenso +
+      (e && e.vemTema ? " &nbsp; Tema: “" + esc(e.vemTema) + "”" : "") +
+      "<br>Orador: " + esc(e && e.vemOrador ? e.vemOrador : "") +
+      (e && e.vemCongId ? " &nbsp; Congregação: " +
+        esc(discNomeCong(e.vemCongId)) : "") +
+      "<br>Presidente: " + esc(e && e.presidente ? e.presidente : "") +
+      "</p>";
   });
-  html += "<p><strong>Saída de oradores</strong></p>";
+  html += '<h2 style="text-align:center">Saída de Oradores</h2>';
   var saiu = false;
   datas.forEach(function (dataIso) {
     var e = discAgendaEntrada(dados, dataIso);
     if (e && e.saiOrador) {
       saiu = true;
-      html += "<p>" + discDataBonita(dataIso) + " · " +
-        esc(e.saiOrador) + " → " + esc(discNomeCong(e.saiCongId)) +
-        " · Discurso nº " + esc(e.saiNumero || "") + "</p>";
+      var p = dataIso.split("-");
+      html += "<p>Dia: " + Number(p[2]) + " de " +
+        DISC_MESES[Number(p[1]) - 1].toLowerCase() + " de " + p[0] +
+        (e.saiCongId ? " &nbsp; Congregação: " +
+          esc(discNomeCong(e.saiCongId)) : "") +
+        "<br>Orador: " + esc(e.saiOrador) + "</p>";
     }
   });
   if (!saiu) html += '<p class="dim">Nenhuma saída combinada neste mês.</p>';
+  html += '<p style="text-align:center">Congregação Jardim América - ' +
+    "Salão do Reino das Testemunhas de Jeová</p>";
   html += '<p><button type="button" class="btn" ' +
     'id="disc-agenda-imprimir">Imprimir folha do mês</button></p></div>';
   return html;
