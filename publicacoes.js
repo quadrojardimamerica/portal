@@ -99,7 +99,10 @@ function pubEnsureShape(d) {
      listinhaPadrao impede que nome removido depois volte sozinho
      na próxima abertura. O aplicativo separado ignora a marca e a
      preserva ao salvar, porque grava o dado inteiro. */
-  if (!d.listinhaPadrao) {
+  /* Listinha vazia também junta de novo: na conferência da v42 ela
+     apareceu vazia ao vivo, e listinha vazia é tela quebrada para o
+     Camargo, nunca escolha dele. */
+  if (!d.listinhaPadrao || !d.suggestions.length) {
     var extras = d.suggestions.filter(function (n) {
       return !PUB_LISTINHA_PADRAO.some(function (nome) {
         return pubNorm(nome) === pubNorm(n);
@@ -199,7 +202,7 @@ function pubFetch() {
   pubLoading = true; pubError = "";
   ensureFresh().then(function () {
     return sbRequest("/rest/v1/" + PUB_TABLE +
-      "?id=eq." + PUB_ROW + "&select=dados",
+      "?id=eq." + PUB_ROW + "&select=dados,atualizado_em",
       { token: session.access_token });
   }).then(function (rows) {
     pubLoading = false;
@@ -217,6 +220,17 @@ function pubFetch() {
         pubCacheKey(PUB_PENDING_KEY)) || "null");
     } catch (e) {}
     var pendingShaped = pending ? pubEnsureShape(pending.data) : null;
+    /* Pendente velho nunca sobrescreve o servidor: se a tabela foi
+       atualizada depois que o pendente foi guardado neste aparelho,
+       o pendente é descartado e vale o dado do servidor. Sem esta
+       trava, abrir a aba podia gravar dado antigo ou vazio por cima
+       do real (risco achado na investigação da v42, 28/12/2026). */
+    var servidorEm = rows && rows[0] ? rows[0].atualizado_em : null;
+    if (pendingShaped && servidorEm && pending.savedAt &&
+        pending.savedAt <= servidorEm) {
+      pubClearPending();
+      pendingShaped = null;
+    }
     if (pendingShaped && canEdit()) {
       /* Mudança guardada neste aparelho sem subir não se perde. */
       pubS = pendingShaped;
