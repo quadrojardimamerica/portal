@@ -42,7 +42,7 @@ function discursosData() {
   if (window.CONGREGACOES_REGIAO && data.discursos.congregacoes) {
     var completou = false;
     CONGREGACOES_REGIAO.forEach(function (item) {
-      if (!item.endereco && !item.telefone && !item.horario) return;
+      if (!item.endereco && !item.telefone && !item.horario && !item.gps) return;
       data.discursos.congregacoes.forEach(function (c) {
         if (c.nome === item.nome && c.cidade === item.cidade) {
           if (item.endereco && !c.endereco) {
@@ -53,6 +53,9 @@ function discursosData() {
           }
           if (item.horario && !c.horario) {
             c.horario = item.horario; completou = true;
+          }
+          if (item.gps && c.gps !== item.gps) {
+            c.gps = item.gps; completou = true;
           }
         }
       });
@@ -281,9 +284,11 @@ function renderDiscursos() {
     if (cong.endereco || cong.telefone || cong.horario) {
       html += '<div class="card">';
       if (cong.endereco) {
+        /* GPS pelo ponto exato quando conhecido; senão pelo
+           endereço completo, sem repetir a cidade (Camargo,
+           28/12/2026: Jardim América fica no Jardim Village). */
         var gps = "https://www.google.com/maps/search/?api=1&query=" +
-          encodeURIComponent(cong.endereco +
-            (cong.cidade ? ", " + cong.cidade : "") + ", SP");
+          encodeURIComponent(cong.gps || cong.endereco);
         html += "<p><strong>Endereço:</strong> " + esc(cong.endereco) +
           (cong.cidade ? ", " + esc(cong.cidade) : "") +
           ' <a href="' + gps + '" target="_blank" rel="noreferrer">' +
