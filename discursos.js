@@ -42,7 +42,7 @@ function discursosData() {
   if (window.CONGREGACOES_REGIAO && data.discursos.congregacoes) {
     var completou = false;
     CONGREGACOES_REGIAO.forEach(function (item) {
-      if (!item.endereco && !item.telefone) return;
+      if (!item.endereco && !item.telefone && !item.horario) return;
       data.discursos.congregacoes.forEach(function (c) {
         if (c.nome === item.nome && c.cidade === item.cidade) {
           if (item.endereco && !c.endereco) {
@@ -50,6 +50,9 @@ function discursosData() {
           }
           if (item.telefone && !c.telefone) {
             c.telefone = item.telefone; completou = true;
+          }
+          if (item.horario && !c.horario) {
+            c.horario = item.horario; completou = true;
           }
         }
       });
