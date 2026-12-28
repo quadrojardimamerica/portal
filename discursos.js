@@ -816,7 +816,7 @@ function wireDiscursos() {
     d.addDiscurso = false; rerender();
   };
   var campoNumero = $("#disc-numero");
-  if (campoNumero) campoNumero.oninput = function () {
+  if (campoNumero) campoNumero.oninput = campoNumero.onchange = function () {
     var achado = null;
     LISTA_DISCURSOS.forEach(function (item) {
       if (String(item.numero) === campoNumero.value.trim()) achado = item;
