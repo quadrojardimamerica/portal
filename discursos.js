@@ -90,6 +90,33 @@ function discSemAcento(s) {
   return String(s || "").normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
+/* Cor de referência de cada cidade (Camargo, 28/12/2026):
+   Rio Claro azul, Araras verde, e assim por diante; as
+   congregações da cidade ficam na mesma cor dela. */
+var DISC_CORES_CIDADE = [
+  { fundo: "#dbeafe", borda: "#2563eb", texto: "#1e3a8a" },
+  { fundo: "#dcfce7", borda: "#16a34a", texto: "#14532d" },
+  { fundo: "#fef9c3", borda: "#ca8a04", texto: "#713f12" },
+  { fundo: "#ffe4e6", borda: "#e11d48", texto: "#881337" },
+  { fundo: "#ede9fe", borda: "#7c3aed", texto: "#4c1d95" },
+  { fundo: "#ffedd5", borda: "#ea580c", texto: "#7c2d12" },
+  { fundo: "#cffafe", borda: "#0891b2", texto: "#164e63" },
+  { fundo: "#fae8ff", borda: "#c026d3", texto: "#701a75" },
+  { fundo: "#ecfccb", borda: "#65a30d", texto: "#365314" },
+  { fundo: "#e0e7ff", borda: "#4f46e5", texto: "#312e81" },
+  { fundo: "#fee2e2", borda: "#dc2626", texto: "#7f1d1d" },
+  { fundo: "#ccfbf1", borda: "#0d9488", texto: "#134e4a" }
+];
+function discCorCidade(cidade, nomesCidades) {
+  if (cidade === "Rio Claro") return DISC_CORES_CIDADE[0];
+  if (cidade === "Araras") return DISC_CORES_CIDADE[1];
+  var i = nomesCidades.indexOf(cidade);
+  return DISC_CORES_CIDADE[(i + 2) % DISC_CORES_CIDADE.length];
+}
+function discEstiloCor(cor) {
+  return ' style="background:' + cor.fundo + ";border:2px solid " +
+    cor.borda + ";color:" + cor.texto + '"';
+}
 function discOrdenaNome(a, b) {
   return String(a.nome).localeCompare(String(b.nome), "pt-BR");
 }
@@ -148,14 +175,15 @@ function renderDiscursos() {
       '<input id="disc-busca" type="search" autocomplete="off" ' +
       'placeholder="Nome da congregação ou da cidade" value="' +
       esc(d.busca || "") + '"></label>';
-    function linhaCong(c, mostrarCidade) {
+    function linhaCong(c, mostrarCidade, cor) {
       var qtd = (c.oradores || []).length;
       var discursos = 0;
       (c.oradores || []).forEach(function (o) {
         discursos += (o.discursos || []).length;
       });
       return '<p><button type="button" class="btn block disc-cong" ' +
-        'data-id="' + esc(c.id) + '">' + esc(c.nome) +
+        (cor ? discEstiloCor(cor) : "") +
+        ' data-id="' + esc(c.id) + '">' + esc(c.nome) +
         (mostrarCidade && c.cidade
           ? ' <span class="dim">— ' + esc(c.cidade) + "</span>" : "") +
         ' <span class="dim">(' + qtd +
@@ -181,18 +209,34 @@ function renderDiscursos() {
         html += '<p class="notice">Nenhuma congregação achada para “' +
           esc(d.busca) + "”.</p>";
       achadas.forEach(function (c) { html += linhaCong(c, true); });
+    } else if (d.cidadeAberta && cidades[d.cidadeAberta]) {
+      /* Cidade aberta: as outras somem, fica só ela e as
+         congregações dela, tudo na cor da cidade (Camargo,
+         28/12/2026). Voltar mostra todas de novo. */
+      var cidadeAberta = d.cidadeAberta;
+      var corAberta = discCorCidade(cidadeAberta, nomesCidades);
+      var listaAberta = cidades[cidadeAberta].slice().sort(discOrdenaNome);
+      html += '<p><button type="button" class="btn" ' +
+        'id="disc-voltar-cidades">← Todas as cidades</button></p>';
+      html += '<p><button type="button" class="btn block disc-cidade" ' +
+        discEstiloCor(corAberta) + ' data-cidade="' +
+        esc(cidadeAberta) + '"><strong>' + esc(cidadeAberta) +
+        "</strong> (" + listaAberta.length +
+        (listaAberta.length === 1 ? " congregação" : " congregações") +
+        ") ▾</button></p>";
+      listaAberta.forEach(function (c) {
+        html += linhaCong(c, false, corAberta);
+      });
     } else {
       nomesCidades.forEach(function (cidade) {
         var lista = cidades[cidade].slice().sort(discOrdenaNome);
-        var aberta = d.cidadeAberta === cidade;
-        html += '<p><button type="button" class="btn block' +
-          (aberta ? " primary" : "") + ' disc-cidade" data-cidade="' +
-          esc(cidade) + '">' + esc(cidade) +
-          ' <span class="dim">(' + lista.length +
+        var cor = discCorCidade(cidade, nomesCidades);
+        html += '<p><button type="button" class="btn block disc-cidade" ' +
+          discEstiloCor(cor) + ' data-cidade="' +
+          esc(cidade) + '"><strong>' + esc(cidade) + "</strong> (" +
+          lista.length +
           (lista.length === 1 ? " congregação" : " congregações") +
-          ") " + (aberta ? "▾" : "▸") + "</span></button></p>";
-        if (aberta)
-          lista.forEach(function (c) { html += linhaCong(c, false); });
+          ") ▸</button></p>";
       });
     }
     if (canEdit()) {
@@ -381,6 +425,10 @@ function wireDiscursos() {
   var limparBusca = $("#disc-busca-limpar");
   if (limparBusca) limparBusca.onclick = function () {
     d.busca = ""; rerender();
+  };
+  var voltarCidades = $("#disc-voltar-cidades");
+  if (voltarCidades) voltarCidades.onclick = function () {
+    d.cidadeAberta = null; rerender();
   };
   document.querySelectorAll(".disc-cidade").forEach(function (btn) {
     btn.onclick = function () {
