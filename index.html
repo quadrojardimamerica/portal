@@ -417,7 +417,14 @@ function loadSession() {
         (!s || (antiga.expires_at || 0) > (s.expires_at || 0)))
       s = antiga;
     var tokenEmail = s && jwtEmail(s.access_token).toLowerCase();
-    if (s && s.access_token && tokenEmail) { s.email = tokenEmail; return s; }
+    if (s && s.access_token && tokenEmail) {
+      s.email = tokenEmail;
+      try {
+        localStorage.setItem(AUTH_KEY, JSON.stringify(s));
+        localStorage.setItem(AUTH_KEY_ANTIGA, JSON.stringify(s));
+      } catch (e) {}
+      return s;
+    }
   } catch (e) {}
   return null;
 }
