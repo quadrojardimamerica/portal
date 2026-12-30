@@ -1163,6 +1163,7 @@ function autoDesignateMonth(monthKey, onlyEmpty) {
   mutateAndSave();
 }
 function renderNvmc() {
+  ensureMaiJun2027();
   var nvmc = ui.nvmc;
   var html = "<h1>Nossa Vida e Ministério Cristão</h1>" +
     '<p class="dim">Folhas de janeiro de 2027 para frente, cada mês com a ' +
@@ -2105,4 +2106,39 @@ function closeRoom(part, room) {
   if (ui.nvmc.openSlot && ui.nvmc.openSlot.partId === part.id &&
       ui.nvmc.openSlot.room === room) ui.nvmc.openSlot = null;
   syncNames();
+}
+
+/* Folhas maio-junho/2027 (apostila listada no jw.org em 30/12/2026):
+   entram em branco só se ainda não existirem; nada de jan-abr muda. */
+var MAI_JUN_2027 = [
+ ["2027-05-03","Ezequiel 40–41",12,49,56,"Uma visão que nos ajuda a valorizar ainda mais os padrões de Jeová",[["Iniciando conversas",3],["Cultivando o interesse",4],["O que você diria?",6]],[["Trabalhando juntos em épocas de desastre",15]]],
+ ["2027-05-10","Ezequiel 42–43",121,60,79,"Mantenha a impureza longe da adoração pura",[["Iniciando conversas",3],["Cultivando o interesse",4],["Fazendo discípulos",5]],[["Vale a pena o esforço para dirigir estudos bíblicos",7],["Como usar o livro “Seja Feliz Para Sempre!”",8]]],
+ ["2027-05-17","Ezequiel 44–45",103,161,118,"Anciãos — Jeová dá muito valor a todo o trabalho que vocês fazem",[["Iniciando conversas",3],["Cultivando o interesse",4],["Explicando suas crenças",5]],[["Como seus donativos são usados?",9],["Sets de filmagem que honram a Jeová",6]]],
+ ["2027-05-24","Ezequiel 46–47",155,162,137,"Um rio cheio de bênçãos",[["Fazendo discípulos",2],["Fazendo discípulos",2],["Fazendo discípulos",4],["Fazendo discípulos",4]],[["Deixe as bênçãos de Jeová fluírem na sua vida",15]]],
+ ["2027-05-31","Ezequiel 48",85,24,110,"Uma cidade aberta para todo o povo de Jeová",[["Iniciando conversas",3],["Cultivando o interesse",4],["Discurso",5]],[["Necessidades locais",15]]],
+ ["2027-06-07","Daniel 1–2",156,119,14,"Um sonho que dá esperança em tempos difíceis",[["Iniciando conversas",3],["Cultivando o interesse",4],["Explicando suas crenças",5]],[["Não fique surpreso com mudanças repentinas — trecho",15]]],
+ ["2027-06-14","Daniel 3",122,38,34,"O que aprendemos com a neutralidade dos três hebreus?",[["Iniciando conversas",3],["Cultivando o interesse",4],["Discurso",5]],[["Necessidades locais",15]]],
+ ["2027-06-21","Daniel 4",153,73,63,"Um rei glorificou a Jeová por causa do que Daniel fez",[["Iniciando conversas",3],["Fazendo discípulos",4],["O que você diria?",6]],[["Como ter coragem quando você se sente inseguro?",15]]],
+ ["2027-06-28","Daniel 5",86,138,158,"Aprenda com os erros de outros",[["Fazendo discípulos",2],["Fazendo discípulos",2],["Fazendo discípulos",4],["Fazendo discípulos",4]],[["Aprenda com o exemplo dos irmãos mais velhos",15]]]
+];
+var maiJun2027Checked = false;
+function ensureMaiJun2027() {
+  if (maiJun2027Checked || !data || !data.weeks) return;
+  maiJun2027Checked = true;
+  var changed = false;
+  MAI_JUN_2027.forEach(function (row) {
+    var exists = data.weeks.some(function (w) { return w.weekKey === row[0]; });
+    if (exists) return;
+    var maxId = 0;
+    data.weeks.forEach(function (w) { if (w.id > maxId) maxId = w.id; });
+    var f = { tesourosTitle: row[5],
+      faca: row[6].map(function (p) { return { title: p[0], minutes: p[1], demonstracao: false }; }),
+      vida: row[7].map(function (p) { return { title: p[0], minutes: p[1] }; }) };
+    data.weeks.push({ id: maxId + 1, weekKey: row[0],
+      label: manualWeekLabel(row[0]), reading: row[1],
+      openingSong: row[2], middleSong: row[3], closingSong: row[4],
+      parts: manualPartSeeds(f) });
+    changed = true;
+  });
+  if (changed && typeof saveData === "function") saveData();
 }
