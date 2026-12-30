@@ -161,6 +161,7 @@ var TABS = [
   "Limpeza",
   "Nossa Vida e Ministério Cristão",
   "Pedidos e Entregas de Publicações",
+  "Recortar Quadras",
   "Som",
   "Territórios"
 ];
@@ -931,12 +932,28 @@ function render() {
   wireContent();
   wireModals();
 }
+function renderRecortarQuadras() {
+  return '<section class="center"><h1>Recortar Quadras</h1>' +
+    "<p>O programa de recortar as quadras continua no espaço " +
+    "Recortar Quadras, onde só você entra e os recortes ficam " +
+    "guardados com a trava do dono.</p>" +
+    '<p class="dim">Esta aba é só sua: o Adriano e o Jamenson ' +
+    "não a veem. Quando o programa for trazido para cá com a " +
+    "mesma trava, ele abre direto nesta aba.</p></section>";
+}
 function renderContent() {
   /* Pedidos e Entregas de Publicações é aba de verdade dentro do
      Portal (publicacoes.js, 28/12/2026): abre direto, sem esperar
      os dados das designações carregarem e sem pedir senha de novo. */
   if (ui.tab === "Pedidos e Entregas de Publicações")
     return renderPublicacoes();
+  /* Recortar Quadras (Camargo, 29/12/2026): aba só do dono — ela
+     está na lista geral TABS, que só quem tem all:true (Camargo)
+     enxerga; Adriano e Jamenson têm listas próprias fechadas e não
+     a veem. O programa de recorte em si continua no espaço, com a
+     trava do dono no servidor; aqui no publicado ele ainda não foi
+     portado, para não expor dado nenhum sem a mesma trava. */
+  if (ui.tab === "Recortar Quadras") return renderRecortarQuadras();
   /* Territórios é o aplicativo de verdade embutido,
      com dados e login próprios: abre direto na aba, sem esperar os
      dados do Portal (portal_estado) carregarem. Quem chega aqui já
