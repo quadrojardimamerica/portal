@@ -63,7 +63,10 @@ a{color:var(--accent)}
 .navtabs.open{display:flex}
 @media (min-width:1024px){
   .navtabs{display:flex;margin-top:0}
-  #menu-btn{display:none}
+  /* O botão ☰ Abas aparece em todas as telas: é ele que abre
+     o menu com o painel de configuração (claro/escuro e as
+     20 cores) logo no início. Não esconder em tela larga —
+     foi isso que fez o botão sumir no topo (31/12/2026). */
 }
 .tabbtn{text-align:left;border:1px solid var(--border);background:var(--surface);
   border-radius:.75rem;padding:.7rem 1rem;font-size:.95rem;font-weight:500;width:100%}
@@ -631,7 +634,8 @@ button.clean-box[aria-pressed="true"]{outline:3px solid var(--accent);
   background:var(--metal);
   color:#fff;border-radius:1.1rem;padding:.8rem 1rem;margin-top:.9rem;
   box-shadow:0 10px 24px -12px rgba(0,0,0,.45)}
-.topo-abas{flex:none;border:1.5px solid rgba(255,255,255,.65);
+.topo-abas{display:inline-flex;align-items:center;justify-content:center;
+  flex:none;border:1.5px solid rgba(255,255,255,.65);
   background:rgba(255,255,255,.14);color:#fff;border-radius:.8rem;
   padding:.55rem .9rem;font-weight:800;min-height:2.9rem}
 .topo-titulo{flex:1;min-width:9rem}

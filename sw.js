@@ -1,10 +1,10 @@
-var CACHE = "portal-designacoes-v69";
+var CACHE = "portal-designacoes-v70";
 /* Sem internet depois de aberto/instalado (Camargo, 26/12/2026):
    guarda o aplicativo inteiro na instalação e abre dele quando a
    rede falha. Os dados e o que foi mexido sem subir ficam no
    aparelho (localStorage da página) e sincronizam quando a
    internet voltar. */
-var ARQUIVOS = ["./", "index.html", "estilo.css?v=69", "lista-discursos.js?v=61", "congregacoes-regiao.js?v=58", "publicacoes.js?v=43", "discursos.js?v=61", "visual.js?v=69", "cadastro.js?v=69", "calendario.js?v=46", "limpeza.js?v=47", "nvmc.js?v=48", "mecanica.js?v=49", "recortar.js?v=67", "som.js?v=69", "manifest.webmanifest",
+var ARQUIVOS = ["./", "index.html", "estilo.css?v=70", "lista-discursos.js?v=61", "congregacoes-regiao.js?v=58", "publicacoes.js?v=43", "discursos.js?v=61", "visual.js?v=69", "cadastro.js?v=69", "calendario.js?v=46", "limpeza.js?v=47", "nvmc.js?v=48", "mecanica.js?v=49", "recortar.js?v=67", "som.js?v=69", "manifest.webmanifest",
   "assets/S-38_T.pdf", "assets/pwa/icone-192.png",
   "assets/pwa/icone-512.png", "assets/icones/icone-sol.png", "assets/icones/icone-lua.png", "assets/icones/icone-campo.png", "assets/icones/icone-publicadores.png", "assets/icones/icone-programacao.png", "assets/icones/icone-ajustes.png", "assets/icones/icone-relatorios.png", "assets/icones/icone-grupos.png", "assets/icones/icone-painel.png", "assets/icones/icone-pedidos.png", "assets/icones/icone-territorios.png", "assets/bonequinhos/anciao.png", "assets/bonequinhos/servo.png", "assets/bonequinhos/pioneiro.png", "assets/bonequinhos/pioneira.png", "assets/bonequinhos/publicador.png", "assets/bonequinhos/nao-batizado.png"];
 self.addEventListener("install", function (e) {
