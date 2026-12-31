@@ -114,6 +114,9 @@ function renderCadastro() {
      com as informações ocultas — só os botões em cima e a lista
      um por linha, nome e selinho, para passar os olhos. */
   var hideInfo = cad.hideInfo !== false;
+  /* Além de ocultar as informações, Camargo pediu outro botão
+     para esconder a lista inteira de nomes (31/12/2026). */
+  var hidePeople = cad.hidePeople === true;
   var html = "<h1>Cadastro de Privilégios dos Irmãos</h1>";
   html += '<div class="cad-top">' +
     '<div class="toggle2" role="group" aria-label="Irmãos ou irmãs">' +
@@ -160,6 +163,13 @@ function renderCadastro() {
     '<span>Esconde as funções e aptidões de cada um</span></span>' +
     '<span class="switch' + (hideInfo ? " on" : "") + '" aria-hidden="true">' +
     '<span class="knob"></span></span></button>';
+  html += '<button type="button" class="hidebox" id="hide-people-toggle" ' +
+    'role="switch" aria-checked="' + hidePeople + '">' +
+    '<span class="hidebox-text"><b>' +
+    (isIrma ? "Ocultar as irmãs" : "Ocultar os irmãos") + "</b>" +
+    '<span>Esconde a lista inteira de nomes</span></span>' +
+    '<span class="switch' + (hidePeople ? " on" : "") + '" aria-hidden="true">' +
+    '<span class="knob"></span></span></button>';
   if (cad.filter !== "todos" && cad.filter !== "sem") {
     html += '<p class="dim" role="status">Mostrando só ' +
       esc(privilegeOf(cad.filter).plural) + ". Toque no botão de novo para ver " +
@@ -190,7 +200,11 @@ function renderCadastro() {
         "Limpar busca e filtro</button></p>";
     html += "</div>";
   }
-  if (inList.length && visible.length === 0) {
+  if (hidePeople && inList.length) {
+    html += '<p class="dim mt" role="status">Lista de nomes oculta. ' +
+      "Desligue “" + (isIrma ? "Ocultar as irmãs" : "Ocultar os irmãos") +
+      "” para mostrar.</p>";
+  } else if (inList.length && visible.length === 0) {
     html += '<p class="dim mt">' + (isIrma
       ? "Nenhuma irmã encontrada com essa busca ou esse filtro."
       : "Nenhum irmão encontrado com essa busca ou esse filtro.") + "</p>";
@@ -365,6 +379,10 @@ function wireCadastro() {
   var hideToggle = $("#hide-toggle");
   if (hideToggle) hideToggle.onclick = function () {
     cad.hideInfo = cad.hideInfo === false; render();
+  };
+  var hidePeopleToggle = $("#hide-people-toggle");
+  if (hidePeopleToggle) hidePeopleToggle.onclick = function () {
+    cad.hidePeople = cad.hidePeople !== true; render();
   };
   var addToggle = $("#add-toggle");
   if (addToggle) addToggle.onclick = function () {

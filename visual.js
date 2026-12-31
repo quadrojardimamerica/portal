@@ -81,21 +81,18 @@ function aplicarTema() {
   document.documentElement.setAttribute("data-theme", temaEfetivo());
   document.documentElement.setAttribute("data-theme-pref", temaPref());
 }
-function alternarTema() {
-  var novo = temaEfetivo() === "dark" ? "light" : "dark";
-  try { localStorage.setItem(TEMA_KEY, novo); } catch (e) {}
-  aplicarTema();
-  render();
-}
-/* Botão igual ao do Territórios: ícone 3D do sol ou da lua e o
-   texto dizendo para onde o toque leva. */
-function temaBtnHtml() {
-  var escuro = temaEfetivo() === "dark";
-  return '<button type="button" class="themebtn" id="theme-toggle" ' +
-    'aria-pressed="' + escuro + '" aria-label="' +
-    (escuro ? "Ativar modo claro" : "Ativar modo escuro") + '">' +
-    iconeTerritoriosHtml(escuro ? "icone-sol.png" : "icone-lua.png") +
-    "<span>" + (escuro ? "Claro" : "Escuro") + "</span></button>";
+/* Botãozinho à parte no topo (Camargo, 31/12/2026): abre só
+   as configurações de cores e claro/escuro, sem precisar abrir
+   o menu Abas — o menu fica só com a lista de abas. */
+function configCoresBtnHtml() {
+  var aberto = !!(typeof ui !== "undefined" && ui.configOpen);
+  return '<button type="button" class="topo-config" ' +
+    'id="config-cores-btn" aria-expanded="' + aberto + '" ' +
+    'aria-controls="painel-config-cores" ' +
+    'aria-label="Configurações de cores" ' +
+    'title="Configurações de cores">' +
+    iconeTerritoriosHtml("icone-ajustes.png") +
+    "<span>" + (aberto ? "Fechar" : "Cores") + "</span></button>";
 }
 
 /* ----- barra de topo, busca e adicionar: iguais em cada aba ----- */
@@ -180,8 +177,8 @@ function tabVisual() {
     addLabel: "Adicionar" };
 }
 /* Barra verde igual em todas as abas: ☰ Abas, ícone e nome da
-   aba, cornetinha do Territórios e o botão Claro/Escuro com o
-   ícone 3D do sol ou da lua. */
+   aba, cornetinha do Territórios e o botãozinho Cores à parte,
+   que abre claro/escuro e as 20 cores metálicas. */
 function barraTopoHtml() {
   var v = tabVisual();
   return '<header class="portal-topo">' +
@@ -194,7 +191,7 @@ function barraTopoHtml() {
     '<span class="topo-corneta" aria-hidden="true">' +
     '<img src="assets/icones/icone-campo.png" alt="" ' +
     'onerror="this.parentNode.style.display=\'none\'"></span>' +
-    temaBtnHtml() +
+    configCoresBtnHtml() +
     "</header>";
 }
 /* Busca e botão verde de adicionar com bonequinho, em cada aba.
@@ -315,8 +312,12 @@ function acaoAdicionarAba() {
   }
 }
 function wireVisual() {
-  var tema = $("#theme-toggle");
-  if (tema) tema.onclick = alternarTema;
+  var config = $("#config-cores-btn");
+  if (config) config.onclick = function () {
+    ui.configOpen = !ui.configOpen;
+    if (ui.configOpen) ui.menuOpen = false;
+    render();
+  };
   var busca = $("#busca-aba");
   if (busca) {
     busca.addEventListener("input", function () {
@@ -417,14 +418,17 @@ function escolherTemaConfig(pref) {
   aplicarTema();
   render();
 }
-/* Painel de configuração logo no início do menu: a pessoa
-   coloca claro ou escuro e já decide a cor que quer — uma cor
-   só, o programa inteiro nela, em todas as abas. */
+/* Painel das configurações de cores, aberto pelo botãozinho
+   Cores no topo: a pessoa coloca claro ou escuro e já decide
+   a cor que quer — uma cor só, o programa inteiro nela, em
+   todas as abas. O menu Abas fica só com a lista de abas. */
 function painelConfiguracaoHtml() {
   var atual = corPrograma();
   var escuro = temaEfetivo() === "dark";
-  var html = '<section class="painel-config" ' +
-    'aria-label="Configuração"><h2>Configuração</h2>' +
+  var html = '<section class="painel-config painel-config-topo" ' +
+    'id="painel-config-cores" ' +
+    'aria-label="Configurações de cores">' +
+    "<h2>Configurações de cores</h2>" +
     "<p>Claro ou escuro e a cor do programa inteiro — " +
     "uma cor só, em todas as abas. Fica guardado só " +
     "neste aparelho.</p>" +

@@ -116,7 +116,7 @@
   document.documentElement.setAttribute("data-theme","light");
   document.documentElement.setAttribute("data-palette","verde");}})();
 </script>
-<link rel="stylesheet" href="estilo.css?v=70">
+<link rel="stylesheet" href="estilo.css?v=71">
 </head>
 <body>
 <div id="root"></div>
@@ -124,8 +124,8 @@
 <script src="congregacoes-regiao.js?v=58"></script>
 <script src="publicacoes.js?v=43"></script>
 <script src="discursos.js?v=61"></script>
-<script src="visual.js?v=69"></script>
-<script src="cadastro.js?v=69"></script>
+<script src="visual.js?v=71"></script>
+<script src="cadastro.js?v=71"></script>
 <script src="calendario.js?v=46"></script>
 <script src="limpeza.js?v=47"></script>
 <script src="nvmc.js?v=48"></script>
@@ -284,9 +284,10 @@ var saveState = "";       /* "" | "saving" | "saved" | "error" */
 var saveTimer = null, saveInFlight = false, saveDirty = false;
 
 var ui = {
-  tab: TABS[0], menuOpen: false, busca: {},
+  tab: TABS[0], menuOpen: false, configOpen: false, busca: {},
   cad: { listType: "irmao", search: "", filter: "todos", selectedId: null,
-    showAdd: false, showSearch: false, hideInfo: true, addMode: "um", notice: "", error: "",
+    showAdd: false, showSearch: false, hideInfo: true, hidePeople: false,
+    addMode: "um", notice: "", error: "",
     editingName: false, confirmDelete: false },
   nvmc: { monthKey: null, weekKey: null, openSlot: null, sexFilter: "todos",
     showRules: false, error: "", confirmClearWeek: false,
@@ -863,7 +864,8 @@ function doLogout() {
   var token = session && session.access_token;
   clearSession(); data = null; saveState = ""; saveDirty = false;
   if (typeof pubReset === "function") pubReset();
-  ui.tab = TABS[0]; ui.cad.selectedId = null;
+  ui.tab = TABS[0]; ui.menuOpen = false; ui.configOpen = false;
+  ui.cad.selectedId = null;
   ui.nvmc.monthKey = null; ui.nvmc.weekKey = null; ui.nvmc.openSlot = null;
   ui.nvmc.showManual = false; ui.nvmc.manual = null; ui.nvmc.manualNotice = "";
   ui.mech.picker = null; ui.mech.monthKey = null; ui.mech.error = "";
@@ -906,6 +908,10 @@ function render() {
       ? '<button type="button" class="btn small" id="install-btn">Instalar</button>'
       : "") +
     '<button type="button" class="btn small" id="logout-btn">Sair</button></span></div>';
+  /* Configurações de cores em botãozinho à parte no topo
+     (Camargo, 31/12/2026): o painel abre logo abaixo da barra,
+     sem abrir o menu Abas, que fica só com a lista de abas. */
+  if (ui.configOpen) html += painelConfiguracaoHtml();
   if (!role) {
     html += '<section class="center"><h1>Este e-mail não tem acesso ao Portal</h1>' +
       "<p>O Portal das Designações é só para quem foi convidado. " +
@@ -914,6 +920,8 @@ function render() {
       '<p class="dim">Você entrou como ' + esc(session.email) + ".</p></section></div>";
     $("#root").innerHTML = html;
     $("#logout-btn").onclick = doLogout;
+    wireVisual();
+    wirePainelConfiguracao();
     return;
   }
   if (tabs.indexOf(ui.tab) < 0) ui.tab = tabs[0];
@@ -921,7 +929,6 @@ function render() {
     '"><div class="sidebar">' +
     '<nav id="menu-de-abas" class="navtabs' + (ui.menuOpen ? " open" : "") +
     '" aria-label="Abas do portal">';
-  html += painelConfiguracaoHtml();
   tabs.forEach(function (t) {
     var tv = TAB_VISUAL[t] || {};
     html += '<button type="button" class="tabbtn" data-tab="' + esc(t) +
@@ -949,12 +956,17 @@ function render() {
     else render();
   };
   var menuBtn = $("#menu-btn");
-  if (menuBtn) menuBtn.onclick = function () { ui.menuOpen = !ui.menuOpen; render(); };
+  if (menuBtn) menuBtn.onclick = function () {
+    ui.menuOpen = !ui.menuOpen;
+    if (ui.menuOpen) ui.configOpen = false;
+    render();
+  };
   Array.prototype.forEach.call(document.querySelectorAll("[data-tab]"),
     function (btn) {
       btn.onclick = function () {
         ui.tab = btn.getAttribute("data-tab");
         ui.menuOpen = false;
+        ui.configOpen = false;
         ui.cad.selectedId = null;
         ui.nvmc.openSlot = null;
         ui.mech.picker = null;
