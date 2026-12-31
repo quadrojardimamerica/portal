@@ -560,3 +560,11 @@ button.clean-box[aria-pressed="true"]{outline:3px solid var(--accent);
 .rec-num-btn{width:52px;height:52px;border-radius:50%;font-size:1.6rem;font-weight:800}
 .rec-num-circulo{width:52px;height:52px;border-radius:50%;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:1.4rem;font-weight:800}
 .rec-oculta{padding:14px}
+
+/* QR Code da quadra (prévia 31/12/2026): tela cheia branca, só o
+   QR grande — o mapa fica escondido atrás, nada junto. */
+.rec-qr-tela{position:fixed;inset:0;z-index:9999;background:#fff;color:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center;overflow:auto}
+.rec-qr-titulo{font-size:2rem;font-weight:800;margin:0}
+.rec-qr-bairro{font-size:1.25rem;font-weight:700;color:#16a34a;margin:0}
+.rec-qr-grande svg{width:min(82vw,62vh);height:min(82vw,62vh);display:block}
+.rec-qr-instrucao{font-size:1.15rem;margin:0}

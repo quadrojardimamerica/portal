@@ -1271,6 +1271,246 @@ function renderRecortarQuadras() {
     "</div>";
   return html;
 }
+
+/* ===== QR Code da quadra (prévia Território 1, Quadra 1) =====
+   Pedido de Camargo em 31/12/2026: botão "Gerar QR Code" na
+   quadra; ao tocar, o mapa se esconde e aparece só o QR Code
+   grande na tela, para o irmão ler. Nada de QR junto com o mapa.
+   O QR abre direto a imagem do cartãozinho, sem login e sem
+   passar pelo Portal: a imagem fica numa pastinha pública só de
+   mapas (quadras/), com nome com código secreto para ninguém
+   adivinhar o vizinho. Nesta prévia só a Quadra 1 do Território
+   1 tem QR; as outras 112 só depois do aval dele. */
+var REC_QR_PREVIA = {
+  "1-1": "https://quadrojardimamerica.github.io/portal/quadras/" +
+    "q-4c6dd6aa75443f50.jpg"
+};
+function recQrUrlDaQuadra(q) {
+  return REC_QR_PREVIA[q.territorio + "-" + q.numero] || "";
+}
+var REC_QR_M_TABLE={
+  1:{ec:10,blocks:[[1,16]],align:[]},
+  2:{ec:16,blocks:[[1,28]],align:[6,18]},
+  3:{ec:26,blocks:[[1,44]],align:[6,22]},
+  4:{ec:18,blocks:[[2,32]],align:[6,26]},
+  5:{ec:24,blocks:[[2,43]],align:[6,30]},
+  6:{ec:16,blocks:[[4,27]],align:[6,34]}};
+var REC_QR_GF_EXP=[],REC_QR_GF_LOG=[];
+(function(){var x=1;for(var i=0;i<255;i++){REC_QR_GF_EXP[i]=x;REC_QR_GF_LOG[x]=i;
+  x<<=1;if(x&0x100)x^=0x11d}for(var j=255;j<512;j++)REC_QR_GF_EXP[j]=REC_QR_GF_EXP[j-255]})();
+function recQrGfMul(a,b){return(a&&b)?REC_QR_GF_EXP[REC_QR_GF_LOG[a]+REC_QR_GF_LOG[b]]:0}
+function recQrRsDivisor(degree){
+  var result=[];for(var i=0;i<degree-1;i++)result.push(0);result.push(1);
+  var root=1;
+  for(var i=0;i<degree;i++){
+    for(var j=0;j<result.length;j++){
+      result[j]=recQrGfMul(result[j],root);
+      if(j+1<result.length)result[j]^=result[j+1]}
+    root=recQrGfMul(root,0x02)}
+  return result}
+function recQrRsRemainder(data,divisor){
+  var result=divisor.map(function(){return 0});
+  data.forEach(function(b){
+    var factor=b^result.shift();result.push(0);
+    divisor.forEach(function(coef,i){result[i]^=recQrGfMul(coef,factor)})});
+  return result}
+function recQrUtf8Bytes(text){
+  var out=[],enc=encodeURIComponent(text);
+  for(var i=0;i<enc.length;i++){
+    if(enc[i]==="%"){out.push(parseInt(enc.substr(i+1,2),16));i+=2}
+    else out.push(enc.charCodeAt(i))}
+  return out}
+function recQrDataCodewords(bytes,version){
+  var spec=REC_QR_M_TABLE[version];
+  var dataTotal=spec.blocks.reduce(function(n,b){return n+b[0]*b[1]},0);
+  var bits=[];
+  function pushBits(val,len){for(var i=len-1;i>=0;i--)bits.push((val>>>i)&1)}
+  pushBits(0x4,4);pushBits(bytes.length,8);
+  bytes.forEach(function(b){pushBits(b,8)});
+  var cap=dataTotal*8;
+  var term=Math.min(4,cap-bits.length);
+  for(var i=0;i<term;i++)bits.push(0);
+  while(bits.length%8)bits.push(0);
+  var pad=[0xec,0x11],pi=0;
+  while(bits.length<cap){pushBits(pad[pi%2],8);pi++}
+  var cw=[];
+  for(var k=0;k<bits.length;k+=8){
+    var v=0;for(var j=0;j<8;j++)v=(v<<1)|bits[k+j];cw.push(v)}
+  return cw}
+function recQrInterleave(dataCw,version){
+  var spec=REC_QR_M_TABLE[version],divisor=recQrRsDivisor(spec.ec);
+  var blocks=[],pos=0;
+  spec.blocks.forEach(function(bg){
+    for(var n=0;n<bg[0];n++){
+      var block=dataCw.slice(pos,pos+bg[1]);pos+=bg[1];
+      blocks.push({data:block,ec:recQrRsRemainder(block,divisor)})}});
+  var out=[],maxData=Math.max.apply(null,blocks.map(function(b){return b.data.length}));
+  for(var i=0;i<maxData;i++)blocks.forEach(function(b){
+    if(i<b.data.length)out.push(b.data[i])});
+  for(var e=0;e<spec.ec;e++)blocks.forEach(function(b){out.push(b.ec[e])});
+  return out}
+function recQrMatrix(text){
+  var bytes=recQrUtf8Bytes(text),version=0;
+  for(var v=1;v<=6;v++){
+    var dataTotal=REC_QR_M_TABLE[v].blocks.reduce(function(n,b){return n+b[0]*b[1]},0);
+    if(bytes.length<=dataTotal-2){version=v;break}}
+  if(!version)return null;
+  var size=version*4+17;
+  var mod=[],func=[];
+  for(var y=0;y<size;y++){mod.push([]);func.push([]);
+    for(var x=0;x<size;x++){mod[y].push(false);func[y].push(false)}}
+  function setF(x,y,val){
+    if(x>=0&&x<size&&y>=0&&y<size){mod[y][x]=!!val;func[y][x]=true}}
+  /* padrões de localização (3 cantos) + separadores */
+  function finder(cx,cy){
+    for(var dy=-4;dy<=4;dy++)for(var dx=-4;dx<=4;dx++){
+      var d=Math.max(Math.abs(dx),Math.abs(dy));
+      setF(cx+dx,cy+dy,d!==2&&d!==4)}}
+  finder(3,3);finder(size-4,3);finder(3,size-4);
+  /* alinhamento */
+  var centers=REC_QR_M_TABLE[version].align;
+  centers.forEach(function(cy){centers.forEach(function(cx){
+    if((cx===centers[0]&&cy===centers[0])
+      ||(cx===centers[0]&&cy===centers[centers.length-1])
+      ||(cx===centers[centers.length-1]&&cy===centers[0]))return;
+    for(var dy=-2;dy<=2;dy++)for(var dx=-2;dx<=2;dx++)
+      setF(cx+dx,cy+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1)})});
+  /* temporização */
+  for(var i=0;i<size;i++){
+    if(!func[6][i])setF(i,6,i%2===0);
+    if(!func[i][6])setF(6,i,i%2===0)}
+  /* reserva da informação de formato + módulo escuro
+     (sem tocar nos módulos de temporização (8,6) e (6,8)) */
+  for(var f=0;f<=5;f++)setF(8,f,false);
+  setF(8,7,false);setF(8,8,false);setF(7,8,false);
+  for(var f2=0;f2<=5;f2++)setF(f2,8,false);
+  for(var g=0;g<8;g++)setF(size-1-g,8,false);
+  for(var g2=0;g2<7;g2++)setF(8,size-1-g2,false);
+  setF(8,size-8,true);
+  /* dados */
+  var allCw=recQrInterleave(recQrDataCodewords(bytes,version),version);
+  var bits=[];
+  allCw.forEach(function(cw){for(var i=7;i>=0;i--)bits.push((cw>>>i)&1)});
+  var remainder={1:0,2:7,3:7,4:7,5:7,6:7}[version];
+  for(var r=0;r<remainder;r++)bits.push(0);
+  var bitIdx=0;
+  for(var right=size-1;right>=1;right-=2){
+    if(right===6)right=5;
+    for(var vert=0;vert<size;vert++){
+      for(var j=0;j<2;j++){
+        var x=right-j;
+        var upward=((right+1)&2)===0;
+        var y=upward?size-1-vert:vert;
+        if(!func[y][x]&&bitIdx<bits.length){mod[y][x]=bits[bitIdx++]===1}}}}
+  function maskBit(mask,x,y){
+    switch(mask){
+      case 0:return (x+y)%2===0;
+      case 1:return y%2===0;
+      case 2:return x%3===0;
+      case 3:return (x+y)%3===0;
+      case 4:return (Math.floor(y/2)+Math.floor(x/3))%2===0;
+      case 5:return (x*y)%2+(x*y)%3===0;
+      case 6:return ((x*y)%2+(x*y)%3)%2===0;
+      case 7:return ((x+y)%2+(x*y)%3)%2===0}
+    return false}
+  function formatBits(mask){
+    var data=(0<<3)|mask; /* M = 00 */
+    var rem=data;
+    for(var i=0;i<10;i++)rem=(rem<<1)^(((rem>>>9)&1)?0x537:0);
+    return ((data<<10)|rem)^0x5412}
+  function placeFormat(m,mask){
+    var bitsF=formatBits(mask);
+    function gb(i){return ((bitsF>>>i)&1)!==0}
+    function sf(x,y,val){m[y][x]=!!val}
+    for(var i=0;i<=5;i++)sf(8,i,gb(i));
+    sf(8,7,gb(6));sf(8,8,gb(7));sf(7,8,gb(8));
+    for(var k=9;k<15;k++)sf(14-k,8,gb(k));
+    for(var a=0;a<8;a++)sf(size-1-a,8,gb(a));
+    for(var b=8;b<15;b++)sf(8,size-15+b,gb(b));
+    sf(8,size-8,true)}
+  function penalty(m){
+    var score=0;
+    function runPenalty(line){
+      var pen=0,runColor=line[0],runLen=1;
+      for(var i=1;i<line.length;i++){
+        if(line[i]===runColor)runLen++;
+        else{if(runLen>=5)pen+=(runLen-5)+3;runColor=line[i];runLen=1}}
+      if(runLen>=5)pen+=(runLen-5)+3;
+      return pen}
+    var x,y;
+    for(y=0;y<size;y++){score+=runPenalty(m[y]);
+      score+=runPenalty(m.map(function(row){return row[y]}))}
+    for(y=0;y<size-1;y++)for(x=0;x<size-1;x++)
+      if(m[y][x]===m[y][x+1]&&m[y][x]===m[y+1][x]&&m[y][x]===m[y+1][x+1])score+=3;
+    function patternPenalty(line){
+      var pen=0;
+      for(var i=0;i+6<line.length;i++){
+        if(line[i]&&!line[i+1]&&line[i+2]&&line[i+3]&&line[i+4]&&!line[i+5]&&line[i+6]){
+          var before=i>=4&&!line[i-1]&&!line[i-2]&&!line[i-3]&&!line[i-4];
+          var after=i+10<line.length&&!line[i+7]&&!line[i+8]&&!line[i+9]&&!line[i+10];
+          var edgeBefore=i<4,edgeAfter=i+10>=line.length;
+          if(before||after||(edgeBefore&&after)||(edgeAfter&&before)
+            ||(i===0&&after)||(i+7===line.length&&before))pen+=40;
+          else if((i>=1&&!line[i-1]&&i<4)||(i+7<line.length&&!line[i+7]&&i+10>=line.length))pen+=40}}
+      return pen}
+    for(y=0;y<size;y++){score+=patternPenalty(m[y]);
+      score+=patternPenalty(m.map(function(row){return row[y]}))}
+    var dark=0;for(y=0;y<size;y++)for(x=0;x<size;x++)if(m[y][x])dark++;
+    var total=size*size;
+    var k=Math.floor((Math.abs(dark*20-total*10)+total-1)/total)-1;
+    if(k>0)score+=k*10;
+    return score}
+  var best=null,bestScore=Infinity;
+  for(var mask=0;mask<8;mask++){
+    var trial=mod.map(function(row){return row.slice()});
+    for(var yy=0;yy<size;yy++)for(var xx=0;xx<size;xx++)
+      if(!func[yy][xx]&&maskBit(mask,xx,yy))trial[yy][xx]=!trial[yy][xx];
+    placeFormat(trial,mask);
+    var sc=penalty(trial);
+    if(sc<bestScore){bestScore=sc;best=trial}}
+  return best}
+function recQrSvg(text,px){
+  var m=recQrMatrix(text);
+  if(!m)return "";
+  var size=m.length,quiet=4,total=size+quiet*2;
+  var rects="";
+  for(var y=0;y<size;y++){
+    var runStart=-1;
+    for(var x=0;x<=size;x++){
+      var dark=x<size&&m[y][x];
+      if(dark&&runStart<0)runStart=x;
+      if(!dark&&runStart>=0){
+        rects+='<rect x="'+(runStart+quiet)+'" y="'+(y+quiet)
+          +'" width="'+(x-runStart)+'" height="1"/>';
+        runStart=-1}}}
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="'+px+'" height="'+px
+    +'" viewBox="0 0 '+total+" "+total+'" role="img" aria-label="QR code">'
+    +'<rect width="'+total+'" height="'+total+'" fill="#fff"/>'
+    +'<g fill="#000">'+rects+"</g></svg>"}
+
+function recMostrarQr(q) {
+  var url = recQrUrlDaQuadra(q);
+  if (!url) return;
+  var antigo = document.getElementById("rec-qr-tela");
+  if (antigo) antigo.remove();
+  var tela = document.createElement("div");
+  tela.id = "rec-qr-tela";
+  tela.className = "rec-qr-tela";
+  tela.innerHTML =
+    '<p class="rec-qr-titulo">Território ' + q.territorio +
+    " · Quadra " + q.numero + "</p>" +
+    '<p class="rec-qr-bairro">' + esc(REC_BAIRROS[q.territorio]) + "</p>" +
+    '<div class="rec-qr-grande">' + recQrSvg(url, 900) + "</div>" +
+    '<p class="rec-qr-instrucao">Aponte a câmera do celular ' +
+    "para ler o código.</p>" +
+    '<button type="button" class="btn rec-btn-largo" ' +
+    'id="rec-qr-voltar">Voltar</button>';
+  document.body.appendChild(tela);
+  document.getElementById("rec-qr-voltar").onclick = function () {
+    tela.remove();
+  };
+}
+
 function recRenderTerritorio() {
   var t = recUi.territorio;
   var qs = recQuadrasDe(t);
@@ -1372,6 +1612,10 @@ function recRenderTerritorio() {
       esc(q.id) + '">Editar</button>' +
       '<button type="button" class="btn small" data-rec-baixar="' +
       esc(q.id) + '">Baixar</button>' +
+      (recQrUrlDaQuadra(q)
+        ? '<button type="button" class="btn small primary" ' +
+          'data-rec-qr="' + esc(q.id) + '">Gerar QR Code</button>'
+        : "") +
       '<button type="button" class="btn small" data-rec-ocultar="' +
       esc(q.id) + '">' + (oculta ? "Mostrar" : "Ocultar") + "</button>" +
       '<button type="button" class="btn small" data-rec-apagar="' +
@@ -2100,6 +2344,13 @@ function wireRecortarQuadras() {
       btn.onclick = function () {
         var q = recQuadra(btn.getAttribute("data-rec-baixar"));
         if (q) recBaixar(q);
+      };
+    });
+  Array.prototype.forEach.call(
+    document.querySelectorAll("[data-rec-qr]"), function (btn) {
+      btn.onclick = function () {
+        var q = recQuadra(btn.getAttribute("data-rec-qr"));
+        if (q) recMostrarQr(q);
       };
     });
   Array.prototype.forEach.call(
