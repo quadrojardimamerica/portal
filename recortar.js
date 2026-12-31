@@ -1511,6 +1511,375 @@ function recMostrarQr(q) {
   };
 }
 
+
+/* ===== Três jeitos de entregar a quadra (prévia T1 Q1) =====
+   Pedido de Camargo em 31/12/2026: testar, um passo de cada vez
+   e só no Território 1 (Jardim América), Quadra 1:
+   1) QR Code grande sozinho (acima);
+   2) WhatsApp: tocar no irmão na lista e abrir a conversa dele
+      com a mensagem e o link do cartãozinho prontos;
+   3) aviso pop-up no celular do irmão: tocar no nome e o aviso
+      chega pelo aplicativo Territórios; ao tocar, abre só o
+      cartãozinho, sem login no Portal.
+   A lista mostra todos os irmãos do Cadastro do Portal; o
+   WhatsApp, o grupo e o e-mail de acesso vêm do cadastro único
+   de Publicadores do aplicativo Territórios (app_state), casados
+   pelo nome e lidos com a sessão do dono.
+   Nome, grupo, WhatsApp e e-mail ficam só na memória desta tela:
+   nada disso entra em arquivo público. Como recQrUrlDaQuadra só
+   responde para "1-1", nenhuma outra quadra ganha estes botões. */
+var recEnvioIrmaos = null;
+var recEnvioCarregando = false;
+
+function recTelefoneDigitos(telefone) {
+  var n = String(telefone || "").replace(/\D/g, "");
+  if (n.length > 11 && n.slice(0, 2) === "55") n = n.slice(2);
+  return n;
+}
+function recTelefoneValido(telefone) {
+  var n = recTelefoneDigitos(telefone);
+  return n.length === 10 || n.length === 11;
+}
+function recTelefoneWhats(telefone) {
+  return "55" + recTelefoneDigitos(telefone);
+}
+function recPrimeiroNome(nome) {
+  return String(nome || "").trim().split(/\s+/)[0] || "irmão";
+}
+function recMensagemQuadra(q, irmao) {
+  return "Olá, " + recPrimeiroNome(irmao && irmao.name) +
+    "! Segue o mapa da Quadra " + q.numero +
+    " do Território " + q.territorio + " (" +
+    REC_BAIRROS[q.territorio] + ") para o serviço de campo: " +
+    recQrUrlDaQuadra(q) + " Toque no link para ver o mapinha. " +
+    "Bom serviço!";
+}
+function recLinkWhats(q, irmao, telefone) {
+  return "https://wa.me/" + recTelefoneWhats(telefone) +
+    "?text=" + encodeURIComponent(recMensagemQuadra(q, irmao));
+}
+function recCarregarIrmaosEnvio(pronto) {
+  if (recEnvioIrmaos) { pronto(null, recEnvioIrmaos); return; }
+  if (recEnvioCarregando) {
+    setTimeout(function () { recCarregarIrmaosEnvio(pronto); }, 250);
+    return;
+  }
+  recEnvioCarregando = true;
+  ensureFresh().then(function () {
+    return sbRequest("/rest/v1/app_state?id=eq.territorios&select=data",
+      { token: session.access_token });
+  }).then(function (rows) {
+    var estado = rows && rows[0] ? rows[0].data : null;
+    var lista = estado && Array.isArray(estado.publishers)
+      ? estado.publishers : [];
+    var publicadores = lista.filter(function (irmao) {
+      return irmao && String(irmao.name || "").trim();
+    }).map(function (irmao) {
+      return {
+        id: String(irmao.id || ""),
+        name: String(irmao.name || "").trim(),
+        group: String(irmao.group || "").trim(),
+        phone: String(irmao.phone || "").trim(),
+        email: String(irmao.email || "").trim().toLowerCase()
+      };
+    });
+    var contatoPorNome = {};
+    publicadores.forEach(function (irmao) {
+      var chave = normalizeName(irmao.name);
+      if (!contatoPorNome[chave]) contatoPorNome[chave] = irmao;
+    });
+    var todos = (typeof data !== "undefined" && data &&
+      Array.isArray(data.brothers)) ? data.brothers : [];
+    if (todos.length) {
+      var usados = {};
+      recEnvioIrmaos = todos.filter(function (irmao) {
+        return irmao && String(irmao.name || "").trim();
+      }).map(function (irmao) {
+        var nome = String(irmao.name || "").trim();
+        var contato = contatoPorNome[normalizeName(nome)] || {};
+        if (contato.id) usados[contato.id] = true;
+        return {
+          id: contato.id || String(irmao.id || ""),
+          name: nome,
+          group: contato.group || "",
+          phone: contato.phone || "",
+          email: contato.email || ""
+        };
+      });
+      publicadores.forEach(function (irmao) {
+        if (!usados[irmao.id]) recEnvioIrmaos.push(irmao);
+      });
+    } else {
+      recEnvioIrmaos = publicadores;
+    }
+    recEnvioIrmaos.sort(function (a, b) {
+      return a.name.localeCompare(b.name, "pt-BR");
+    });
+    recEnvioCarregando = false;
+    pronto(null, recEnvioIrmaos);
+  }).catch(function (erro) {
+    recEnvioCarregando = false;
+    pronto(erro, []);
+  });
+}
+
+function recMostrarEnvio(q, modo) {
+  if (!recQrUrlDaQuadra(q)) return;
+  var antigo = document.getElementById("rec-envio-tela");
+  if (antigo) antigo.remove();
+  var tela = document.createElement("div");
+  tela.id = "rec-envio-tela";
+  tela.className = "rec-envio-tela";
+  var titulo = modo === "whatsapp"
+    ? "Enviar pelo WhatsApp" : "Avisar no celular";
+  var explicacao = modo === "whatsapp"
+    ? "Toque no irmão: o WhatsApp abre na conversa dele, com a " +
+      "mensagem e o link do mapinha prontos. É só tocar em enviar."
+    : "Toque no irmão: o aviso chega no celular dele pelo " +
+      "aplicativo Territórios. Ao tocar no aviso, abre só o " +
+      "mapinha da quadra, sem login no Portal.";
+  tela.innerHTML =
+    '<div class="rec-envio-caixa">' +
+    '<p class="rec-qr-titulo">' + titulo + "</p>" +
+    '<p class="rec-qr-bairro">Território ' + q.territorio +
+    " · Quadra " + q.numero + " · " +
+    esc(REC_BAIRROS[q.territorio]) + "</p>" +
+    '<p class="rec-envio-explicacao">' + explicacao + "</p>" +
+    (modo === "popup"
+      ? '<div class="rec-envio-teste">' +
+        "<strong>Primeiro, teste neste aparelho</strong>" +
+        "<p>Veja como o aviso aparece e toque nele para abrir " +
+        "só o mapinha.</p>" +
+        '<button type="button" class="btn primary rec-btn-largo" ' +
+        'id="rec-popup-teste">Testar aviso neste aparelho</button>' +
+        "</div>"
+      : "") +
+    '<label class="rec-envio-busca-rotulo" for="rec-envio-busca">' +
+    "Buscar irmão</label>" +
+    '<input id="rec-envio-busca" class="rec-envio-busca" ' +
+    'type="search" autocomplete="off" placeholder="Digite o nome">' +
+    '<p class="rec-envio-status" id="rec-envio-status" ' +
+    'role="status" aria-live="polite">Carregando a lista de irmãos…</p>' +
+    '<div class="rec-envio-extra" id="rec-envio-extra"></div>' +
+    '<div class="rec-envio-lista" id="rec-envio-lista"></div>' +
+    '<button type="button" class="btn rec-btn-largo" ' +
+    'id="rec-envio-voltar">Voltar</button></div>';
+  document.body.appendChild(tela);
+
+  var busca = document.getElementById("rec-envio-busca");
+  var status = document.getElementById("rec-envio-status");
+  var listaEl = document.getElementById("rec-envio-lista");
+  var extra = document.getElementById("rec-envio-extra");
+  var irmaos = [];
+
+  function dizer(texto, erro) {
+    status.textContent = texto;
+    status.className = "rec-envio-status" + (erro ? " erro" : "");
+  }
+  function fechar() { tela.remove(); }
+  document.getElementById("rec-envio-voltar").onclick = fechar;
+
+  function abrirWhats(irmao, telefone) {
+    if (!recTelefoneValido(telefone)) {
+      dizer("Confira o número: precisa ter DDD e 10 ou 11 números.", true);
+      return;
+    }
+    dizer("Abrindo o WhatsApp na conversa de " + irmao.name + "…");
+    window.open(recLinkWhats(q, irmao, telefone), "_blank", "noopener");
+  }
+  function pedirNumeroTeste(irmao) {
+    extra.innerHTML =
+      '<div class="rec-envio-teste">' +
+      "<strong>" + esc(irmao.name) +
+      " ainda não tem WhatsApp cadastrado</strong>" +
+      "<p>Para testar agora, digite um número com DDD. Ele fica " +
+      "só nesta tela e não é gravado no cadastro.</p>" +
+      '<label for="rec-whats-numero">WhatsApp para o teste</label>' +
+      '<input id="rec-whats-numero" class="rec-envio-busca" ' +
+      'type="tel" inputmode="tel" autocomplete="off" ' +
+      'placeholder="(19) 99999-9999">' +
+      '<button type="button" class="btn primary rec-btn-largo" ' +
+      'id="rec-whats-abrir-teste">Abrir WhatsApp de teste</button>' +
+      "</div>";
+    var campo = document.getElementById("rec-whats-numero");
+    campo.focus();
+    document.getElementById("rec-whats-abrir-teste").onclick =
+      function () { abrirWhats(irmao, campo.value); };
+  }
+  function avisarIrmao(irmao, botao) {
+    if (!irmao.email) return;
+    if (!window.confirm("Enviar o aviso da Quadra 1 para " +
+        irmao.name + " agora?")) return;
+    botao.disabled = true;
+    botao.textContent = "Enviando…";
+    dizer("Enviando o aviso para " + irmao.name + "…");
+    ensureFresh().then(function () {
+      return sbRequest("/functions/v1/lembretes-territorios", {
+        method: "POST",
+        token: session.access_token,
+        body: {
+          acao: "avisar-quadra-previa",
+          emailDestino: irmao.email,
+          territorio: 1,
+          quadra: 1,
+          chave: "t1q1-" + Date.now() + "-" +
+            Math.random().toString(36).slice(2, 10)
+        }
+      });
+    }).then(function (resposta) {
+      botao.disabled = false;
+      botao.textContent = "Avisar";
+      if (resposta && resposta.aparelhos > 0) {
+        dizer("Aviso enviado para " + irmao.name + " ✓ " +
+          "Peça para ele tocar no aviso e conferir o mapinha.");
+      } else {
+        dizer(irmao.name + " ainda não ativou os avisos no " +
+          "aplicativo Territórios neste celular. Ele precisa " +
+          "instalar o aplicativo, entrar com o e-mail ligado ao " +
+          "cadastro e permitir as notificações.", true);
+      }
+    }).catch(function (erro) {
+      botao.disabled = false;
+      botao.textContent = "Avisar";
+      if (erro && erro.status === 401) {
+        dizer("O envio direto ainda não foi ativado no servidor. " +
+          "Nada foi enviado. Use o teste neste aparelho por " +
+          "enquanto.", true);
+      } else if (erro && erro.network) {
+        dizer("Sem internet agora. Nada foi enviado; tente de novo.", true);
+      } else {
+        dizer("Não consegui enviar o aviso agora. Nada foi " +
+          "confirmado; tente de novo daqui a pouco.", true);
+      }
+    });
+  }
+  function desenharLista() {
+    var termo = normalizeName(busca.value || "");
+    var visiveis = irmaos.filter(function (irmao) {
+      return !termo || normalizeName(irmao.name).indexOf(termo) >= 0;
+    });
+    if (!visiveis.length) {
+      listaEl.innerHTML = '<p class="rec-envio-vazio">' +
+        "Nenhum irmão encontrado com esse nome.</p>";
+      return;
+    }
+    listaEl.innerHTML = visiveis.map(function (irmao, indice) {
+      var detalhe = irmao.group ? esc(irmao.group) : "Sem grupo";
+      var acao;
+      if (modo === "whatsapp") {
+        detalhe += recTelefoneValido(irmao.phone)
+          ? " · WhatsApp cadastrado"
+          : " · WhatsApp ainda não cadastrado";
+        acao = '<button type="button" class="btn rec-envio-acao whats" ' +
+          'data-rec-envio-indice="' + indice + '">' +
+          (recTelefoneValido(irmao.phone)
+            ? "Abrir WhatsApp" : "Testar número") + "</button>";
+      } else {
+        detalhe += irmao.email
+          ? " · e-mail de acesso ligado"
+          : " · sem e-mail de acesso ligado";
+        acao = '<button type="button" class="btn rec-envio-acao primary" ' +
+          'data-rec-envio-indice="' + indice + '"' +
+          (irmao.email ? "" : " disabled") + ">Avisar</button>";
+      }
+      return '<div class="rec-envio-irmao">' +
+        '<span class="rec-envio-nome"><strong>' + esc(irmao.name) +
+        "</strong><small>" + detalhe + "</small></span>" +
+        acao + "</div>";
+    }).join("");
+    Array.prototype.forEach.call(
+      listaEl.querySelectorAll("[data-rec-envio-indice]"),
+      function (botao) {
+        botao.onclick = function () {
+          var irmao = visiveis[Number(
+            botao.getAttribute("data-rec-envio-indice"))];
+          if (!irmao) return;
+          if (modo === "whatsapp") {
+            if (recTelefoneValido(irmao.phone))
+              abrirWhats(irmao, irmao.phone);
+            else pedirNumeroTeste(irmao);
+          } else avisarIrmao(irmao, botao);
+        };
+      });
+  }
+
+  busca.oninput = desenharLista;
+  var teste = document.getElementById("rec-popup-teste");
+  if (teste) teste.onclick = function () {
+    if (!("Notification" in window) ||
+        !("serviceWorker" in navigator)) {
+      dizer("Este aparelho ou navegador não aceita aviso pop-up. " +
+        "Use o aplicativo instalado no celular.", true);
+      return;
+    }
+    teste.disabled = true;
+    teste.textContent = "Preparando o aviso…";
+    Notification.requestPermission().then(function (permissao) {
+      if (permissao !== "granted") {
+        throw { permissao: permissao };
+      }
+      return navigator.serviceWorker.ready;
+    }).then(function (registro) {
+      return registro.showNotification(
+        "Você recebeu uma quadra", {
+          body: "Território 1 · Quadra 1 · Jardim América. " +
+            "Toque para ver o mapinha.",
+          icon: "assets/pwa/icone-192.png",
+          badge: "assets/pwa/icone-192.png",
+          tag: "quadra-previa-t1q1",
+          renotify: true,
+          data: { url: recQrUrlDaQuadra(q) }
+        });
+    }).then(function () {
+      teste.disabled = false;
+      teste.textContent = "Testar aviso neste aparelho";
+      dizer("Aviso de teste enviado ✓ Olhe a tela do aparelho " +
+        "e toque no aviso para abrir só o mapinha.");
+    }).catch(function (erro) {
+      teste.disabled = false;
+      teste.textContent = "Testar aviso neste aparelho";
+      if (erro && erro.permissao === "denied") {
+        dizer("As notificações estão bloqueadas neste aparelho. " +
+          "Libere nas configurações do aplicativo e tente de novo.", true);
+      } else {
+        dizer("Não consegui mostrar o aviso de teste neste " +
+          "aparelho agora.", true);
+      }
+    });
+  };
+
+  recCarregarIrmaosEnvio(function (erro, lista) {
+    if (!document.body.contains(tela)) return;
+    if (erro) {
+      dizer("Não consegui carregar a lista de irmãos agora. " +
+        "Confira a internet e tente de novo.", true);
+      return;
+    }
+    irmaos = lista;
+    if (!irmaos.length) {
+      dizer("Ainda não há irmãos no cadastro para mostrar.", true);
+    } else if (modo === "whatsapp") {
+      var comWhats = irmaos.filter(function (irmao) {
+        return recTelefoneValido(irmao.phone);
+      }).length;
+      dizer(comWhats
+        ? "Escolha o irmão. " + comWhats + " com WhatsApp cadastrado."
+        : "Escolha o irmão. Ainda ninguém tem WhatsApp cadastrado; " +
+          "para testar, use um número só nesta tela.");
+    } else {
+      var comEmail = irmaos.filter(function (irmao) {
+        return !!irmao.email;
+      }).length;
+      dizer(comEmail
+        ? "Escolha o irmão. " + comEmail +
+          " com e-mail de acesso ligado."
+        : "Ainda ninguém tem e-mail de acesso ligado ao cadastro. " +
+          "Por enquanto, faça o teste neste aparelho.");
+    }
+    desenharLista();
+  });
+}
+
 function recRenderTerritorio() {
   var t = recUi.territorio;
   var qs = recQuadrasDe(t);
@@ -1614,7 +1983,13 @@ function recRenderTerritorio() {
       esc(q.id) + '">Baixar</button>' +
       (recQrUrlDaQuadra(q)
         ? '<button type="button" class="btn small primary" ' +
-          'data-rec-qr="' + esc(q.id) + '">Gerar QR Code</button>'
+          'data-rec-qr="' + esc(q.id) + '">Gerar QR Code</button>' +
+          '<button type="button" class="btn small" ' +
+          'data-rec-whatsapp="' + esc(q.id) +
+          '">Enviar pelo WhatsApp</button>' +
+          '<button type="button" class="btn small" ' +
+          'data-rec-popup="' + esc(q.id) +
+          '">Avisar no celular</button>'
         : "") +
       '<button type="button" class="btn small" data-rec-ocultar="' +
       esc(q.id) + '">' + (oculta ? "Mostrar" : "Ocultar") + "</button>" +
@@ -2351,6 +2726,20 @@ function wireRecortarQuadras() {
       btn.onclick = function () {
         var q = recQuadra(btn.getAttribute("data-rec-qr"));
         if (q) recMostrarQr(q);
+      };
+    });
+  Array.prototype.forEach.call(
+    document.querySelectorAll("[data-rec-whatsapp]"), function (btn) {
+      btn.onclick = function () {
+        var q = recQuadra(btn.getAttribute("data-rec-whatsapp"));
+        if (q) recMostrarEnvio(q, "whatsapp");
+      };
+    });
+  Array.prototype.forEach.call(
+    document.querySelectorAll("[data-rec-popup]"), function (btn) {
+      btn.onclick = function () {
+        var q = recQuadra(btn.getAttribute("data-rec-popup"));
+        if (q) recMostrarEnvio(q, "popup");
       };
     });
   Array.prototype.forEach.call(

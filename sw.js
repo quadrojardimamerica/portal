@@ -1,10 +1,10 @@
-var CACHE = "portal-designacoes-v66";
+var CACHE = "portal-designacoes-v67";
 /* Sem internet depois de aberto/instalado (Camargo, 26/12/2026):
    guarda o aplicativo inteiro na instalação e abre dele quando a
    rede falha. Os dados e o que foi mexido sem subir ficam no
    aparelho (localStorage da página) e sincronizam quando a
    internet voltar. */
-var ARQUIVOS = ["./", "index.html", "estilo.css?v=66", "lista-discursos.js?v=61", "congregacoes-regiao.js?v=58", "publicacoes.js?v=43", "discursos.js?v=61", "cadastro.js?v=45", "calendario.js?v=46", "limpeza.js?v=47", "nvmc.js?v=48", "mecanica.js?v=49", "recortar.js?v=66", "som.js?v=65", "manifest.webmanifest",
+var ARQUIVOS = ["./", "index.html", "estilo.css?v=67", "lista-discursos.js?v=61", "congregacoes-regiao.js?v=58", "publicacoes.js?v=43", "discursos.js?v=61", "cadastro.js?v=45", "calendario.js?v=46", "limpeza.js?v=47", "nvmc.js?v=48", "mecanica.js?v=49", "recortar.js?v=67", "som.js?v=65", "manifest.webmanifest",
   "assets/S-38_T.pdf", "assets/pwa/icone-192.png",
   "assets/pwa/icone-512.png"];
 self.addEventListener("install", function (e) {
@@ -37,4 +37,15 @@ self.addEventListener("fetch", function (e) {
       return Response.error();
     });
   }));
+});
+
+
+/* Aviso pop-up da quadra (prévia T1 Q1, 31/12/2026): tocar no
+   aviso abre somente a imagem do cartãozinho guardada em
+   data.url, sem passar pelo Portal e sem pedir login. */
+self.addEventListener("notificationclick", function (e) {
+  e.notification.close();
+  var destino = e.notification.data && e.notification.data.url
+    ? e.notification.data.url : "./";
+  e.waitUntil(self.clients.openWindow(destino));
 });

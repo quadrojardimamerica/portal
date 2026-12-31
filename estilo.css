@@ -568,3 +568,30 @@ button.clean-box[aria-pressed="true"]{outline:3px solid var(--accent);
 .rec-qr-bairro{font-size:1.25rem;font-weight:700;color:#16a34a;margin:0}
 .rec-qr-grande svg{width:min(82vw,62vh);height:min(82vw,62vh);display:block}
 .rec-qr-instrucao{font-size:1.15rem;margin:0}
+
+/* Três envios da quadra (prévia T1 Q1, 31/12/2026): tela limpa,
+   mapa escondido, busca e lista de irmãos com botões grandes. */
+.rec-envio-tela{position:fixed;inset:0;z-index:9999;background:#fff;color:#111;overflow:auto;padding:20px}
+.rec-envio-caixa{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.rec-envio-caixa .rec-qr-titulo,.rec-envio-caixa .rec-qr-bairro{text-align:center}
+.rec-envio-explicacao{font-size:1.08rem;line-height:1.45;margin:0;text-align:center}
+.rec-envio-teste{border:2px solid #bbf7d0;background:#f0fdf4;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.rec-envio-teste p{margin:0;line-height:1.4}
+.rec-envio-busca-rotulo{font-weight:800}
+.rec-envio-busca{width:100%;box-sizing:border-box;min-height:54px;border:2px solid #9ca3af;border-radius:12px;padding:10px 14px;font:inherit;font-size:1.05rem;background:#fff;color:#111}
+.rec-envio-status{margin:0;padding:12px 14px;border-radius:12px;background:#eff6ff;color:#1e3a8a;font-weight:700;line-height:1.4}
+.rec-envio-status.erro{background:#fef2f2;color:#991b1b}
+.rec-envio-lista{display:flex;flex-direction:column;gap:8px}
+.rec-envio-irmao{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid #d1d5db;border-radius:12px;padding:10px 12px;background:#fff}
+.rec-envio-nome{display:flex;flex-direction:column;gap:2px;min-width:0}
+.rec-envio-nome strong{font-size:1.05rem;overflow-wrap:anywhere}
+.rec-envio-nome small{color:#4b5563}
+.rec-envio-acao{min-height:50px;flex:0 0 auto;font-weight:800}
+.rec-envio-acao.whats{background:#128c4a;border-color:#128c4a;color:#fff}
+.rec-envio-acao[disabled]{opacity:.45}
+.rec-envio-vazio{text-align:center;color:#4b5563;padding:18px}
+@media (max-width:560px){
+  .rec-envio-tela{padding:14px}
+  .rec-envio-irmao{align-items:stretch;flex-direction:column}
+  .rec-envio-acao{width:100%}
+}
