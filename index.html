@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://cuppttijpdagjuiunrkv.supabase.co; frame-src https://quadrojardimamerica.github.io; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://quadrojardimamerica.github.io; connect-src https://cuppttijpdagjuiunrkv.supabase.co; frame-src https://quadrojardimamerica.github.io; object-src 'none'; base-uri 'none'; form-action 'self'">
 <link rel="icon" type="image/png" href="assets/pwa/icone-192.png">
 <link rel="apple-touch-icon" href="assets/pwa/icone-192.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -109,6 +109,7 @@
 <script src="limpeza.js?v=47"></script>
 <script src="nvmc.js?v=48"></script>
 <script src="mecanica.js?v=49"></script>
+<script src="recortar.js?v=64"></script>
 <script>
 "use strict";
 /* ===== Portal das Designações (GitHub Pages) =====
@@ -932,27 +933,18 @@ function render() {
   wireContent();
   wireModals();
 }
-function renderRecortarQuadras() {
-  return '<section class="center"><h1>Recortar Quadras</h1>' +
-    "<p>O programa de recortar as quadras continua no espaço " +
-    "Recortar Quadras, onde só você entra e os recortes ficam " +
-    "guardados com a trava do dono.</p>" +
-    '<p class="dim">Esta aba é só sua: o Adriano e o Jamenson ' +
-    "não a veem. Quando o programa for trazido para cá com a " +
-    "mesma trava, ele abre direto nesta aba.</p></section>";
-}
 function renderContent() {
   /* Pedidos e Entregas de Publicações é aba de verdade dentro do
      Portal (publicacoes.js, 28/12/2026): abre direto, sem esperar
      os dados das designações carregarem e sem pedir senha de novo. */
   if (ui.tab === "Pedidos e Entregas de Publicações")
     return renderPublicacoes();
-  /* Recortar Quadras (Camargo, 29/12/2026): aba só do dono — ela
-     está na lista geral TABS, que só quem tem all:true (Camargo)
-     enxerga; Adriano e Jamenson têm listas próprias fechadas e não
-     a veem. O programa de recorte em si continua no espaço, com a
-     trava do dono no servidor; aqui no publicado ele ainda não foi
-     portado, para não expor dado nenhum sem a mesma trava. */
+  /* Recortar Quadras (Camargo autorizou subir inteiro em
+     31/12/2026): aba só do dono — está na lista geral TABS, que só
+     quem tem all:true (Camargo) enxerga; Adriano e Jamenson têm
+     listas próprias fechadas e não a veem. O editor mora em
+     recortar.js e os dados na tabela recortar_quadras_estado,
+     com RLS só do e-mail do Camargo: a trava é do servidor. */
   if (ui.tab === "Recortar Quadras") return renderRecortarQuadras();
   /* Territórios é o aplicativo de verdade embutido,
      com dados e login próprios: abre direto na aba, sem esperar os
@@ -1021,6 +1013,7 @@ function wireContent() {
     }
   }
   if (ui.tab === "Pedidos e Entregas de Publicações") wirePublicacoes();
+  if (ui.tab === "Recortar Quadras") wireRecortarQuadras();
   if (ui.tab === "Cadastro de Privilégios dos Irmãos") wireCadastro();
   if (ui.tab === "Calendário de Eventos Especiais") wireCalendario();
   if (ui.tab === "Designação Mecânica") wireMecanica();

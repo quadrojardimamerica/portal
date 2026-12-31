@@ -525,3 +525,18 @@ button.clean-box[aria-pressed="true"]{outline:3px solid var(--accent);
   border:3px solid transparent}
 .pub-cor.on{border-color:var(--text)}
 .pub-sug{margin:.2rem .2rem 0 0}
+
+/* Recortar Quadras (31/12/2026): grade dos 20 territórios,
+   cartãozinhos com moldura na cor do território e mapa grande. */
+.rec-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin:14px 0}
+.rec-terr{display:flex;flex-direction:column;gap:6px;align-items:flex-start;padding:12px;border:3px solid;border-radius:12px;background:var(--card,#fff);cursor:pointer;text-align:left;font:inherit}
+.rec-terr-num{color:#fff;font-weight:700;padding:4px 10px;border-radius:8px}
+.rec-mapa-wrap{margin:12px 0}
+.rec-mapa-wrap canvas{width:100%;height:auto;border:1px solid #d1d5db;border-radius:10px;touch-action:none;background:#fff}
+.rec-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;margin:14px 0}
+.rec-card{border:4px solid;border-radius:12px;overflow:hidden;background:#fff}
+.rec-card-head{color:#fff;font-weight:700;padding:8px 12px}
+.rec-thumb,.rec-thumb-img{width:100%;height:auto;display:block;background:#fff}
+.rec-card-btns{display:flex;gap:8px;padding:10px;flex-wrap:wrap}
+.rec-balao{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px;border-radius:8px}
+.rec-balao.sel{background:rgba(220,38,38,.08);outline:2px dashed #dc2626}
