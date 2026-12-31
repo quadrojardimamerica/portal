@@ -150,8 +150,11 @@ function renderCadastro() {
       '" aria-label="' + esc(p.plural) + ": " + count + ". " +
       (active ? "Mostrando só este privilégio; toque para ver todos."
               : "Toque para mostrar só este privilégio.") + '">' +
-      bonequinhoCategoriaHtml(p.key === "pioneiro" && isIrma
-        ? "pioneira" : p.key) +
+      bonequinhoCategoriaHtml(isIrma && p.key === "pioneiro"
+        ? "pioneira"
+        : isIrma && p.key === "publicador" ? "publicadora"
+        : isIrma && p.key === "publicador-nao-batizado"
+          ? "nao-batizada" : p.key) +
       esc(shortPlural[p.key]) + " (" + count + ")</button>";
   });
   html += '<button type="button" class="countbtn filtrar" id="search-toggle" aria-expanded="' +

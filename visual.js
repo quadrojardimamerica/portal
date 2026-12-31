@@ -10,16 +10,20 @@
    aplicativo vale para o outro, no mesmo aparelho. */
 
 /* Bonequinho 3D de cada categoria (o mesmo por categoria, não um
-   avatar por irmão). Pioneira tem o dela; publicadora usa o de
-   publicador e não batizada o de não batizado, como na legenda
-   aprovada. */
+   avatar por irmão), com figurinha de irmão e de irmã em todas
+   as categorias que têm os dois (pioneiro/pioneira, publicador/
+   publicadora e não batizado/não batizada), para não dar a
+   impressão de que só existe homem — reparo de Camargo em
+   31/12/2026, valendo em todos os campos, não só no Cadastro. */
 var BONEQUINHOS = {
   "anciao": "assets/bonequinhos/anciao.png",
   "servo": "assets/bonequinhos/servo.png",
   "pioneiro": "assets/bonequinhos/pioneiro.png",
   "pioneira": "assets/bonequinhos/pioneira.png",
   "publicador": "assets/bonequinhos/publicador.png",
-  "publicador-nao-batizado": "assets/bonequinhos/nao-batizado.png"
+  "publicadora": "assets/bonequinhos/publicadora.png",
+  "publicador-nao-batizado": "assets/bonequinhos/nao-batizado.png",
+  "nao-batizada": "assets/bonequinhos/nao-batizada.png"
 };
 function bonequinhoKey(person) {
   var key = null;
@@ -28,24 +32,33 @@ function bonequinhoKey(person) {
         person.privileges.indexOf(p.key) >= 0)
       key = p.key;
   });
-  if (key === "pioneiro" && person && person.sexo === "irma")
-    return "pioneira";
+  if (person && person.sexo === "irma") {
+    if (key === "pioneiro") return "pioneira";
+    if (key === "publicador") return "publicadora";
+    if (key === "publicador-nao-batizado") return "nao-batizada";
+  }
   return key;
 }
 /* Bonequinho pequenininho, em círculo colorido da categoria,
    mostrando o busto para enxergar melhor (como na prévia). */
+function bonequinhoCor(key) {
+  if (key === "pioneira") return "pioneiro";
+  if (key === "publicadora") return "publicador";
+  if (key === "nao-batizada") return "publicador-nao-batizado";
+  return key;
+}
 function bonequinhoHtml(person, cls) {
   var key = bonequinhoKey(person);
   if (!key) return '<span class="bonequinho none ' + (cls || "") +
     '" aria-hidden="true"></span>';
-  var cor = key === "pioneira" ? "pioneiro" : key;
+  var cor = bonequinhoCor(key);
   return '<span class="bonequinho c-' + cor + " " + (cls || "") +
     '" aria-hidden="true"><img src="' + BONEQUINHOS[key] +
     '" alt="" loading="lazy" ' +
     'onerror="this.parentNode.style.display=\'none\'"></span>';
 }
 function bonequinhoCategoriaHtml(key, cls) {
-  var cor = key === "pioneira" ? "pioneiro" : key;
+  var cor = bonequinhoCor(key);
   return '<span class="bonequinho c-' + cor + " " + (cls || "") +
     '" aria-hidden="true"><img src="' + BONEQUINHOS[key] +
     '" alt="" loading="lazy" ' +
@@ -208,7 +221,9 @@ function barraBuscaHtml() {
     '" value="' + esc(valor) + '"></label>' +
     (canEdit() || ui.tab === "Nossa Vida e Ministério Cristão"
       ? '<button type="button" class="btn-adicionar" id="add-aba">' +
-        bonequinhoCategoriaHtml("publicador", "no-botao") +
+        bonequinhoCategoriaHtml(ui.tab === "Cadastro de Privilégios dos Irmãos" &&
+          ui.cad && ui.cad.listType === "irma"
+          ? "publicadora" : "publicador", "no-botao") +
         "<span>+ " + esc(v.addLabel) + "</span></button>"
       : "") +
     "</div>" +
@@ -340,8 +355,10 @@ function legendaBonequinhosHtml() {
     ["servo", "Servo ministerial", "gravatinha, sem pastinha"],
     ["pioneiro", "Pioneiro", "bolsinha e publicação"],
     ["pioneira", "Pioneira", "bolsinha e publicação"],
-    ["publicador", "Publicador(a)", "publicação na mão"],
-    ["publicador-nao-batizado", "Não batizado(a)", "sem gravata"]
+    ["publicador", "Publicador", "publicação na mão"],
+    ["publicadora", "Publicadora", "publicação na mão"],
+    ["publicador-nao-batizado", "Não batizado", "sem gravata"],
+    ["nao-batizada", "Não batizada", "sem gravata"]
   ];
   var html = '<section class="legenda-bonequinhos" ' +
     'aria-label="Bonequinhos de cada categoria">' +
