@@ -96,7 +96,27 @@
   URLs de retorno (redirect), para o link do convite e o de esqueci
   minha senha abrirem esta página e a pessoa definir a própria senha.
 -->
-<link rel="stylesheet" href="estilo.css?v=68">
+<script>
+/* Claro/escuro e cor do programa antes de desenhar, para não
+   piscar: mesmas chaves do Territórios, guardadas no aparelho. */
+(function(){try{
+  var pref=localStorage.getItem("territorios-tema-v1");
+  if(pref!=="light"&&pref!=="dark")pref="auto";
+  var dark=pref==="dark"||(pref==="auto"&&window.matchMedia
+    &&window.matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.setAttribute("data-theme",dark?"dark":"light");
+  document.documentElement.setAttribute("data-theme-pref",pref);
+  var pal=localStorage.getItem("territorios-paleta-v1");
+  var cores=["verde","azul","azul-marinho","ciano","turquesa","roxo","violeta","rosa","rosa-claro","vermelho","vinho","laranja","ambar","mostarda","marrom","cinza-claro","cinza-escuro","preto-suave","ardosia","indigo"];
+  var antigas={"rosa-escuro":"vinho","amarelo":"mostarda","lima":"verde","verde-agua":"turquesa","azul-claro":"ciano","azul-degrade":"azul","azul-escuro":"azul-marinho","roxo-degrade":"roxo","roxo-escuro":"violeta","grafite":"cinza-escuro"};
+  if(antigas[pal])pal=antigas[pal];
+  if(cores.indexOf(pal)<0)pal="verde";
+  document.documentElement.setAttribute("data-palette",pal);
+}catch(e){
+  document.documentElement.setAttribute("data-theme","light");
+  document.documentElement.setAttribute("data-palette","verde");}})();
+</script>
+<link rel="stylesheet" href="estilo.css?v=69">
 </head>
 <body>
 <div id="root"></div>
@@ -104,13 +124,14 @@
 <script src="congregacoes-regiao.js?v=58"></script>
 <script src="publicacoes.js?v=43"></script>
 <script src="discursos.js?v=61"></script>
-<script src="cadastro.js?v=68"></script>
+<script src="visual.js?v=69"></script>
+<script src="cadastro.js?v=69"></script>
 <script src="calendario.js?v=46"></script>
 <script src="limpeza.js?v=47"></script>
 <script src="nvmc.js?v=48"></script>
 <script src="mecanica.js?v=49"></script>
 <script src="recortar.js?v=67"></script>
-<script src="som.js?v=65"></script>
+<script src="som.js?v=69"></script>
 <script>
 "use strict";
 /* ===== Portal das Designações (GitHub Pages) =====
@@ -263,7 +284,7 @@ var saveState = "";       /* "" | "saving" | "saved" | "error" */
 var saveTimer = null, saveInFlight = false, saveDirty = false;
 
 var ui = {
-  tab: TABS[0], menuOpen: false,
+  tab: TABS[0], menuOpen: false, busca: {},
   cad: { listType: "irmao", search: "", filter: "todos", selectedId: null,
     showAdd: false, showSearch: false, hideInfo: true, addMode: "um", notice: "", error: "",
     editingName: false, confirmDelete: false },
@@ -874,6 +895,7 @@ function render() {
   var role = myRole();
   var isEmbed = !!(role && EXTERNAL[ui.tab] && tabs.indexOf(ui.tab) >= 0);
   var html = '<div class="wrap' + (isEmbed ? " embed-wrap" : "") + '">';
+  html += barraTopoHtml();
   html += '<div class="topbar">' +
     (role && role.canEdit
       ? '<span class="viewonly">Você pode editar</span>' +
@@ -897,15 +919,18 @@ function render() {
   if (tabs.indexOf(ui.tab) < 0) ui.tab = tabs[0];
   html += '<div class="layout' + (isEmbed ? " embed-layout" : "") +
     '"><div class="sidebar">' +
-    '<button type="button" class="btn" id="menu-btn" aria-expanded="' + ui.menuOpen +
-    '" aria-controls="menu-de-abas">' + (ui.menuOpen ? "Fechar abas" : "☰ Abas") + "</button>" +
     '<nav id="menu-de-abas" class="navtabs' + (ui.menuOpen ? " open" : "") +
     '" aria-label="Abas do portal">';
+  html += painelConfiguracaoHtml();
   tabs.forEach(function (t) {
+    var tv = TAB_VISUAL[t] || {};
     html += '<button type="button" class="tabbtn" data-tab="' + esc(t) +
-      '" aria-pressed="' + (ui.tab === t) + '">' + esc(t) + "</button>";
+      '" aria-pressed="' + (ui.tab === t) + '">' +
+      iconeTerritoriosHtml(tv.icone || "icone-painel.png") +
+      "<span>" + esc(t) + "</span></button>";
   });
   html += '</nav></div><div class="content" id="content">';
+  html += barraBuscaHtml();
   html += renderContent();
   html += "</div></div></div>";
   html += renderModals();
@@ -937,6 +962,8 @@ function render() {
         window.scrollTo(0, 0);
       };
     });
+  wireVisual();
+  wirePainelConfiguracao();
   wireContent();
   wireModals();
 }

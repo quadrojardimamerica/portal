@@ -66,9 +66,9 @@ function mainPrivChip(person) {
     if (!key && person.privileges && person.privileges.indexOf(p.key) >= 0)
       key = p.key;
   });
-  if (!key) return '<span class="dot none" aria-hidden="true"></span>' +
+  if (!key) return bonequinhoHtml(person) +
     '<span class="chip none">Sem privilégio</span>';
-  return '<span class="dot c-' + key + '" aria-hidden="true"></span>' +
+  return bonequinhoHtml(person) +
     '<span class="chip c-' + key + '">' +
     esc(privilegeLabel(person, key)) + "</span>";
 }
@@ -121,10 +121,6 @@ function renderCadastro() {
     '">Irmãos (' + countIrmaos + ")</button>" +
     '<button type="button" id="list-irmas" aria-pressed="' + isIrma +
     '">Irmãs (' + countIrmas + ")</button></div>";
-  if (canEdit()) {
-    html += '<button type="button" class="btn primary" id="add-toggle" aria-expanded="' +
-      cad.showAdd + '">' + (cad.showAdd ? "Fechar" : "+ Adicionar") + "</button>";
-  }
   html += "</div>";
   if (inList.length === 0) {
     html += '<p class="dim">' + (isIrma
@@ -151,6 +147,8 @@ function renderCadastro() {
       '" aria-label="' + esc(p.plural) + ": " + count + ". " +
       (active ? "Mostrando só este privilégio; toque para ver todos."
               : "Toque para mostrar só este privilégio.") + '">' +
+      bonequinhoCategoriaHtml(p.key === "pioneiro" && isIrma
+        ? "pioneira" : p.key) +
       esc(shortPlural[p.key]) + " (" + count + ")</button>";
   });
   html += '<button type="button" class="countbtn filtrar" id="search-toggle" aria-expanded="' +
@@ -213,7 +211,8 @@ function renderCadastro() {
       html += '<ul class="people">';
       visible.forEach(function (b) {
         html += "<li>" +
-          '<div class="person-head"><span class="name">' + esc(b.name) + "</span>" +
+          '<div class="person-head">' + bonequinhoHtml(b) +
+          '<span class="name">' + esc(b.name) + "</span>" +
           "<span>" + privChips(b) + "</span>" +
           '<button type="button" class="btn small" data-person="' + esc(b.id) +
           '" aria-label="Abrir cadastro de ' + esc(b.name) + '">Abrir ›</button></div>' +
@@ -224,6 +223,7 @@ function renderCadastro() {
       html += "</ul>";
     }
   }
+  html += legendaBonequinhosHtml();
   return html;
 }
 function renderAddForm(isIrma) {
@@ -257,8 +257,10 @@ function renderPerson(person) {
   }).join(" · ");
   var html = "<h1>Cadastro de Privilégios dos Irmãos</h1>" +
     '<p><button type="button" class="btn" id="person-back">← Voltar para a lista</button></p>' +
-    '<section class="detail"><h2>' + esc(person.name) + "</h2>" +
-    '<p class="privs">' + (privs || '<span class="dim">Sem privilégio definido</span>') + "</p>";
+    '<section class="detail"><div class="detail-head">' +
+    bonequinhoHtml(person, "grande") +
+    "<div><h2>" + esc(person.name) + "</h2>" +
+    '<p class="privs">' + (privs || '<span class="dim">Sem privilégio definido</span>') + "</p></div></div>";
   if (cad.error) html += '<p role="alert" class="errorbox">' + esc(cad.error) + "</p>";
   html += "<h3>Privilégios</h3>";
   if (edit) {

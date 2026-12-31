@@ -104,12 +104,13 @@ function renderSomTeam() {
     html += '<p class="dim">Ninguém na equipe ainda. Toque em ' +
       '"Adicionar à equipe" para colocar os irmãos.</p>';
   team.forEach(function (b) {
-    html += '<div class="sound-row"><div><strong>' + esc(b.name) +
+    html += '<div class="sound-row"><div style="display:flex;gap:.7rem;align-items:center">' +
+      bonequinhoHtml(b) + "<div><strong>" + esc(b.name) +
       "</strong>" +
       (isSoundResponsible(b)
         ? ' <span class="chip c-anciao">Responsável</span>' : "") +
       '<br><span class="dim">' + esc(soundPrivilegeText(b)) +
-      "</span></div>" +
+      "</span></div></div>" +
       (canEdit()
         ? '<button type="button" class="btn small" ' +
           'data-sound-remove="' + esc(b.id) + '" aria-label="' +
@@ -118,11 +119,6 @@ function renderSomTeam() {
         : "") +
       "</div>";
   });
-  if (canEdit())
-    html += '<p><button type="button" class="btn" ' +
-      'id="sound-add-btn" aria-expanded="' + ui.som.showAdd +
-      '">' + (ui.som.showAdd ? "Fechar a lista"
-        : "Adicionar à equipe") + "</button></p>";
   if (canEdit() && ui.som.showAdd) {
     var others = (data ? data.brothers : []).filter(function (b) {
       return b.sexo === "irmao" && !isSoundTeamBrother(b);
@@ -137,7 +133,8 @@ function renderSomTeam() {
         "equipe.</p>";
     others.forEach(function (b) {
       html += '<button type="button" class="namebtn" ' +
-        'data-sound-add="' + esc(b.id) + '">' + esc(b.name) +
+        'data-sound-add="' + esc(b.id) + '">' + bonequinhoHtml(b) +
+        esc(b.name) +
         ' <span class="dim">(' + esc(soundPrivilegeText(b)) +
         ")</span></button>";
     });
@@ -210,8 +207,10 @@ function renderSom() {
       }
       var choice = soundChoice(week.id, day.key);
       var inMech = mechChosenIds(week, day, display);
+      var escolhido = choice ? brotherById(choice.brotherId) : null;
       html += (choice
-        ? esc(choice.brotherName || "nome não encontrado") +
+        ? (escolhido ? bonequinhoHtml(escolhido) + " " : "") +
+          esc(choice.brotherName || "nome não encontrado") +
           (inMech[choice.brotherId]
             ? '<br><span class="sound-note">ele também está ' +
               "de " + esc(inMech[choice.brotherId].toLowerCase()) +
@@ -244,7 +243,7 @@ function renderSom() {
           html += '<button type="button" class="namebtn' +
             (selected ? " filled" : "") + '" data-sound-choose="' +
             esc(b.id) + '" aria-pressed="' + !!selected + '">' +
-            esc(b.name) +
+            bonequinhoHtml(b) + esc(b.name) +
             (isSoundResponsible(b)
               ? ' <span class="dim">(responsável)</span>' : "") +
             (selected ? " ✓" : "") +
