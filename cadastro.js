@@ -58,6 +58,20 @@ function privChips(person) {
     return '<span class="chip c-' + k + '">' + esc(privilegeLabel(person, k)) + "</span>";
   }).join(" ");
 }
+/* Selinho único da lista limpa (desenho de Camargo, 31/12/2026):
+   só o privilégio principal, o primeiro na ordem do cadastro. */
+function mainPrivChip(person) {
+  var key = null;
+  PRIVILEGES.forEach(function (p) {
+    if (!key && person.privileges && person.privileges.indexOf(p.key) >= 0)
+      key = p.key;
+  });
+  if (!key) return '<span class="dot none" aria-hidden="true"></span>' +
+    '<span class="chip none">Sem privilégio</span>';
+  return '<span class="dot c-' + key + '" aria-hidden="true"></span>' +
+    '<span class="chip c-' + key + '">' +
+    esc(privilegeLabel(person, key)) + "</span>";
+}
 function aptitudeTags(person) {
   var has = person.aptitudes || [];
   return APTITUDES.filter(function (a) { return has.indexOf(a.key) >= 0; })
@@ -96,22 +110,38 @@ function renderCadastro() {
     return true;
   });
   var searchActive = cad.search.trim() !== "" || cad.filter !== "todos";
+  /* Tela limpa (desenho de Camargo, aprovado em 31/12/2026): abre
+     com as informações ocultas — só os botões em cima e a lista
+     um por linha, nome e selinho, para passar os olhos. */
+  var hideInfo = cad.hideInfo !== false;
   var html = "<h1>Cadastro de Privilégios dos Irmãos</h1>";
-  html += '<div class="toggle2" role="group" aria-label="Irmãos ou irmãs">' +
+  html += '<div class="cad-top">' +
+    '<div class="toggle2" role="group" aria-label="Irmãos ou irmãs">' +
     '<button type="button" id="list-irmaos" aria-pressed="' + !isIrma +
     '">Irmãos (' + countIrmaos + ")</button>" +
     '<button type="button" id="list-irmas" aria-pressed="' + isIrma +
     '">Irmãs (' + countIrmas + ")</button></div>";
-  html += '<p class="dim">' + (inList.length === 0
-    ? (isIrma ? "Nenhuma irmã cadastrada ainda." : "Nenhum irmão cadastrado ainda.")
-    : inList.length + (isIrma
-        ? (inList.length === 1 ? " irmã cadastrada" : " irmãs cadastradas")
-        : (inList.length === 1 ? " irmão cadastrado" : " irmãos cadastrados")) +
-      ", por privilégio e em ordem alfabética dentro de cada um.") + "</p>";
+  if (canEdit()) {
+    html += '<button type="button" class="btn primary" id="add-toggle" aria-expanded="' +
+      cad.showAdd + '">' + (cad.showAdd ? "Fechar" : "+ Adicionar") + "</button>";
+  }
+  html += "</div>";
+  if (inList.length === 0) {
+    html += '<p class="dim">' + (isIrma
+      ? "Nenhuma irmã cadastrada ainda." : "Nenhum irmão cadastrado ainda.") + "</p>";
+  }
   /* Quantidades por privilégio somando irmãos e irmãs juntos, todos
-     os botãozinhos sempre à vista; tocar filtra a lista aberta. */
+     os botãozinhos sempre à vista; tocar filtra a lista aberta.
+     Na lista das irmãs entram só os privilégios delas. */
+  var shortPlural = isIrma
+    ? { "pioneiro": "Pioneiras", "publicador": "Publicadoras",
+        "publicador-nao-batizado": "Não batizadas" }
+    : { "anciao": "Anciãos", "servo": "Servos", "pioneiro": "Pioneiros",
+        "publicador": "Publicadores",
+        "publicador-nao-batizado": "Não batizados" };
   html += '<div class="counts" role="group" aria-label="Quantidades por privilégio">';
   PRIVILEGES.forEach(function (p) {
+    if (!shortPlural[p.key]) return;
     var count = brothers.filter(function (b) {
       return b.privileges && b.privileges.indexOf(p.key) >= 0;
     }).length;
@@ -121,9 +151,17 @@ function renderCadastro() {
       '" aria-label="' + esc(p.plural) + ": " + count + ". " +
       (active ? "Mostrando só este privilégio; toque para ver todos."
               : "Toque para mostrar só este privilégio.") + '">' +
-      esc(p.plural) + " (" + count + ")</button>";
+      esc(shortPlural[p.key]) + " (" + count + ")</button>";
   });
-  html += "</div>";
+  html += '<button type="button" class="countbtn filtrar" id="search-toggle" aria-expanded="' +
+    cad.showSearch + '">' + (cad.showSearch ? "Fechar filtro"
+      : searchActive ? "Filtrar (ativo)" : "Filtrar") + "</button></div>";
+  html += '<button type="button" class="hidebox" id="hide-toggle" role="switch" ' +
+    'aria-checked="' + hideInfo + '">' +
+    '<span class="hidebox-text"><b>Ocultar informações</b>' +
+    '<span>Esconde as funções e aptidões de cada um</span></span>' +
+    '<span class="switch' + (hideInfo ? " on" : "") + '" aria-hidden="true">' +
+    '<span class="knob"></span></span></button>';
   if (cad.filter !== "todos" && cad.filter !== "sem") {
     html += '<p class="dim" role="status">Mostrando só ' +
       esc(privilegeOf(cad.filter).plural) + ". Toque no botão de novo para ver " +
@@ -135,15 +173,6 @@ function renderCadastro() {
       : (sem === 1 ? " irmão ainda está" : " irmãos ainda estão")) +
       " sem privilégio definido.</p>";
   }
-  html += '<div class="rowflex mt">';
-  if (canEdit()) {
-    html += '<button type="button" class="btn primary" id="add-toggle" aria-expanded="' +
-      cad.showAdd + '">' + (cad.showAdd ? "Fechar"
-        : isIrma ? "+ Adicionar irmã" : "+ Adicionar irmão") + "</button>";
-  }
-  html += '<button type="button" class="btn" id="search-toggle" aria-expanded="' +
-    cad.showSearch + '">' + (cad.showSearch ? "Fechar busca e filtros"
-      : searchActive ? "Buscar e filtrar (ativo)" : "Buscar e filtrar") + "</button></div>";
   if (canEdit() && cad.showAdd) html += renderAddForm(isIrma);
   if (cad.notice) html += '<p role="status" class="mt"><b>' + esc(cad.notice) + "</b></p>";
   if (cad.error) html += '<p role="alert" class="errorbox">' + esc(cad.error) + "</p>";
@@ -168,18 +197,32 @@ function renderCadastro() {
       ? "Nenhuma irmã encontrada com essa busca ou esse filtro."
       : "Nenhum irmão encontrado com essa busca ou esse filtro.") + "</p>";
   } else if (visible.length) {
-    html += '<ul class="people">';
-    visible.forEach(function (b) {
-      html += "<li>" +
-        '<div class="person-head"><span class="name">' + esc(b.name) + "</span>" +
-        "<span>" + privChips(b) + "</span>" +
-        '<button type="button" class="btn small" data-person="' + esc(b.id) +
-        '" aria-label="Abrir cadastro de ' + esc(b.name) + '">Abrir ›</button></div>' +
-        ((b.aptitudes && b.aptitudes.length)
-          ? '<div class="tags">' + aptitudeTags(b) + "</div>" : "") +
-        "</li>";
-    });
-    html += "</ul>";
+    if (hideInfo) {
+      /* Um por linha: bolinha colorida, nome e selinho do privilégio
+         principal. Tocar na linha abre os detalhes. */
+      html += '<ul class="people compact">';
+      visible.forEach(function (b) {
+        html += '<li><button type="button" class="person-row" data-person="' +
+          esc(b.id) + '" aria-label="Abrir cadastro de ' + esc(b.name) + '">' +
+          mainPrivChip(b).replace('<span class="chip', '<span class="row-name">' +
+            esc(b.name) + '</span><span class="chip') +
+          "</button></li>";
+      });
+      html += "</ul>";
+    } else {
+      html += '<ul class="people">';
+      visible.forEach(function (b) {
+        html += "<li>" +
+          '<div class="person-head"><span class="name">' + esc(b.name) + "</span>" +
+          "<span>" + privChips(b) + "</span>" +
+          '<button type="button" class="btn small" data-person="' + esc(b.id) +
+          '" aria-label="Abrir cadastro de ' + esc(b.name) + '">Abrir ›</button></div>' +
+          ((b.aptitudes && b.aptitudes.length)
+            ? '<div class="tags">' + aptitudeTags(b) + "</div>" : "") +
+          "</li>";
+      });
+      html += "</ul>";
+    }
   }
   return html;
 }
@@ -317,6 +360,10 @@ function wireCadastro() {
     function (btn) {
       btn.onclick = function () { cad.filter = btn.getAttribute("data-filter2"); render(); };
     });
+  var hideToggle = $("#hide-toggle");
+  if (hideToggle) hideToggle.onclick = function () {
+    cad.hideInfo = cad.hideInfo === false; render();
+  };
   var addToggle = $("#add-toggle");
   if (addToggle) addToggle.onclick = function () {
     cad.showAdd = !cad.showAdd; cad.error = ""; render();
@@ -360,7 +407,8 @@ function wireCadastro() {
       privileges: [], privilege: null, aptitudes: [] });
     cad.error = "";
     cad.notice = name + " entrou no cadastro. Agora marque os privilégios " +
-      (isIrma ? "dela" : "dele") + " na lista, tocando em “Abrir”.";
+      (isIrma ? "dela" : "dele") + " na lista, tocando no nome " +
+      (isIrma ? "dela" : "dele") + ".";
     mutateAndSave();
   });
   var addMany = $("#add-many");

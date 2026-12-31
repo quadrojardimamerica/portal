@@ -96,7 +96,7 @@
   URLs de retorno (redirect), para o link do convite e o de esqueci
   minha senha abrirem esta página e a pessoa definir a própria senha.
 -->
-<link rel="stylesheet" href="estilo.css?v=67">
+<link rel="stylesheet" href="estilo.css?v=68">
 </head>
 <body>
 <div id="root"></div>
@@ -104,7 +104,7 @@
 <script src="congregacoes-regiao.js?v=58"></script>
 <script src="publicacoes.js?v=43"></script>
 <script src="discursos.js?v=61"></script>
-<script src="cadastro.js?v=45"></script>
+<script src="cadastro.js?v=68"></script>
 <script src="calendario.js?v=46"></script>
 <script src="limpeza.js?v=47"></script>
 <script src="nvmc.js?v=48"></script>
@@ -265,7 +265,7 @@ var saveTimer = null, saveInFlight = false, saveDirty = false;
 var ui = {
   tab: TABS[0], menuOpen: false,
   cad: { listType: "irmao", search: "", filter: "todos", selectedId: null,
-    showAdd: false, showSearch: false, addMode: "um", notice: "", error: "",
+    showAdd: false, showSearch: false, hideInfo: true, addMode: "um", notice: "", error: "",
     editingName: false, confirmDelete: false },
   nvmc: { monthKey: null, weekKey: null, openSlot: null, sexFilter: "todos",
     showRules: false, error: "", confirmClearWeek: false,

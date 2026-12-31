@@ -117,6 +117,41 @@ textarea.textinput{width:100%;min-height:8rem}
   border:1px solid var(--border);border-radius:1rem;overflow:hidden}
 .people li{padding:.8rem 1rem}
 .people li+li{border-top:1px solid var(--border)}
+/* tela limpa do Cadastro (desenho de Camargo, 31/12/2026) */
+.cad-top{display:flex;gap:.5rem;align-items:stretch;margin-top:1rem}
+.cad-top .toggle2{flex:1;margin-top:0}
+.cad-top .btn{white-space:nowrap}
+.countbtn.filtrar{flex:0 1 auto;border-color:var(--border);
+  background:var(--text);color:var(--bg);font-weight:700}
+.hidebox{display:flex;align-items:center;gap:1rem;width:100%;text-align:left;
+  margin-top:.8rem;padding:.7rem 1rem;border-radius:1rem;cursor:pointer;
+  border:1px solid #f59e0b;background:#fffbeb;color:#92400e}
+.hidebox-text{flex:1;display:flex;flex-direction:column}
+.hidebox-text b{font-size:1.02rem}
+.hidebox-text span{font-size:.85rem;opacity:.85}
+.hidebox .switch{flex:none;width:3.4rem;height:1.9rem;border-radius:999px;
+  background:#d6d3d1;position:relative;transition:background .15s}
+.hidebox .switch .knob{position:absolute;top:.2rem;left:.2rem;width:1.5rem;
+  height:1.5rem;border-radius:50%;background:#fff;transition:left .15s;
+  box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.hidebox .switch.on{background:#f59e0b}
+.hidebox .switch.on .knob{left:1.7rem}
+@media (prefers-color-scheme:dark){
+  .hidebox{background:#451a03;color:#fcd34d;border-color:#b45309}
+}
+.people.compact li{padding:0}
+.person-row{display:flex;align-items:center;gap:.6rem;width:100%;
+  text-align:left;background:none;border:0;cursor:pointer;
+  padding:.55rem 1rem;font:inherit;color:inherit;min-height:2.75rem}
+.person-row:hover{background:var(--bg)}
+.person-row .dot{flex:none;width:1.15rem;height:1.15rem;border-radius:50%}
+.person-row .dot.c-anciao{background:#2563eb}
+.person-row .dot.c-servo{background:#9333ea}
+.person-row .dot.c-pioneiro{background:#ea580c}
+.person-row .dot.c-publicador{background:#16a34a}
+.person-row .dot.c-publicador-nao-batizado{background:#db2777}
+.person-row .dot.none{background:var(--border)}
+.person-row .row-name{flex:1;font-weight:600;font-size:1.02rem}
 .person-head{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .8rem}
 .person-head .name{font-weight:600;font-size:1.02rem;flex:1;min-width:10rem}
 .privs{font-size:.92rem;font-weight:600}
