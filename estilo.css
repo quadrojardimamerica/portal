@@ -540,3 +540,23 @@ button.clean-box[aria-pressed="true"]{outline:3px solid var(--accent);
 .rec-card-btns{display:flex;gap:8px;padding:10px;flex-wrap:wrap}
 .rec-balao{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px;border-radius:8px}
 .rec-balao.sel{background:rgba(220,38,38,.08);outline:2px dashed #dc2626}
+
+/* Som (31/12/2026): linhas da equipe e da escala, alerta suave */
+.sound-row{display:flex;flex-wrap:wrap;gap:.4rem 1rem;align-items:center;justify-content:space-between;padding:.55rem 0;border-top:1px solid var(--border)}
+.sound-row:first-of-type{border-top:0}
+.sound-note{color:#b45309;font-size:.88rem;font-weight:600}
+@media (prefers-color-scheme:dark){.sound-note{color:#fbbf24}}
+/* Recortar Quadras completo (31/12/2026): botões grandes, zoom */
+.rec-rotulo{font-weight:800;margin:14px 0 4px}
+.rec-linha-btns{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.rec-btn-grande{flex:1 1 150px;min-height:52px;font-size:1rem;font-weight:800}
+.rec-btn-largo{min-height:56px;font-size:1.05rem;font-weight:800;padding:10px 18px}
+.rec-btn-largo[disabled]{opacity:.4}
+.rec-instrucao{font-size:1.05rem;font-weight:600}
+.rec-mapa-wrap{position:relative}
+.rec-zoom{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:8px;align-items:center}
+.rec-zoom-btn{width:44px;height:44px;border-radius:50%;font-size:1.4rem;font-weight:800}
+.rec-numero{display:flex;gap:12px;align-items:center;margin:14px 0;font-size:1.05rem}
+.rec-num-btn{width:52px;height:52px;border-radius:50%;font-size:1.6rem;font-weight:800}
+.rec-num-circulo{width:52px;height:52px;border-radius:50%;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:1.4rem;font-weight:800}
+.rec-oculta{padding:14px}

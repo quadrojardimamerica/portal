@@ -96,7 +96,7 @@
   URLs de retorno (redirect), para o link do convite e o de esqueci
   minha senha abrirem esta página e a pessoa definir a própria senha.
 -->
-<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="estilo.css?v=65">
 </head>
 <body>
 <div id="root"></div>
@@ -109,7 +109,8 @@
 <script src="limpeza.js?v=47"></script>
 <script src="nvmc.js?v=48"></script>
 <script src="mecanica.js?v=49"></script>
-<script src="recortar.js?v=64"></script>
+<script src="recortar.js?v=65"></script>
+<script src="som.js?v=65"></script>
 <script>
 "use strict";
 /* ===== Portal das Designações (GitHub Pages) =====
@@ -286,7 +287,9 @@ var ui = {
     addOrador: false, addDiscurso: false, notice: "", error: "" },
   clean: { monthKey: null, weekKey: null, showRules: false,
     showPreview: false, previewPair: false, messageKey: null,
-    messageDraft: "", notice: "" }
+    messageDraft: "", notice: "" },
+  som: { monthKey: null, picker: null, showRules: false,
+    showAdd: false, notice: "" }
 };
 var installPrompt = null;
 var dataVersion = 0;
@@ -478,7 +481,7 @@ function validData(d) {
    existem, sem apagar nada do que já está gravado. */
 function ensureDataShape(d) {
   if (!d || typeof d !== "object") return d;
-  ["brothers","weeks","mechanical","events"].forEach(function(k){
+  ["brothers","weeks","mechanical","events","sound"].forEach(function(k){
     if (!Array.isArray(d[k])) d[k]=[];
     d[k]=d[k].filter(function(x){return x && typeof x==="object";});
   });
@@ -532,6 +535,10 @@ function syncNames() {
   });
   ensureDataShape(data);
   data.mechanical.forEach(function (a) {
+    a.brotherName = a.brotherId != null && byId[a.brotherId]
+      ? byId[a.brotherId] : null;
+  });
+  data.sound.forEach(function (a) {
     a.brotherName = a.brotherId != null && byId[a.brotherId]
       ? byId[a.brotherId] : null;
   });
@@ -627,7 +634,7 @@ function flushSave() {
   var payload = JSON.parse(JSON.stringify(data));
   if (myTable() === TABLE_ADRIANO) {
     payload = { brothers: payload.brothers, weeks: payload.weeks,
-      mechanical: [], events: payload.events || [] };
+      mechanical: [], events: payload.events || [], sound: [] };
   }
   upsertState(payload).then(function () {
     saveInFlight = false;
@@ -985,6 +992,7 @@ function renderContent() {
   if (ui.tab === "Discursos") return renderDiscursos();
   if (ui.tab === "Limpeza") return renderLimpeza();
   if (ui.tab === "Nossa Vida e Ministério Cristão") return renderNvmc();
+  if (ui.tab === "Som") return renderSom();
   return '<section class="center"><h1>' + esc(ui.tab) + "</h1>" +
     "<p>Esta aba ainda vai ser construída. Por enquanto, o cadastro de " +
     "privilégios dos irmãos é a base de tudo.</p></section>";
@@ -1020,6 +1028,7 @@ function wireContent() {
   if (ui.tab === "Discursos") wireDiscursos();
   if (ui.tab === "Limpeza") wireLimpeza();
   if (ui.tab === "Nossa Vida e Ministério Cristão") wireNvmc();
+  if (ui.tab === "Som") wireSom();
 }
 
 /* Cadastro de Privilégios mora em cadastro.js (arquivo próprio,
