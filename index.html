@@ -116,7 +116,7 @@
   document.documentElement.setAttribute("data-theme","light");
   document.documentElement.setAttribute("data-palette","verde");}})();
 </script>
-<link rel="stylesheet" href="estilo.css?v=73">
+<link rel="stylesheet" href="estilo.css?v=74">
 </head>
 <body>
 <div id="root"></div>
@@ -124,7 +124,7 @@
 <script src="congregacoes-regiao.js?v=58"></script>
 <script src="publicacoes.js?v=43"></script>
 <script src="discursos.js?v=61"></script>
-<script src="visual.js?v=73"></script>
+<script src="visual.js?v=74"></script>
 <script src="cadastro.js?v=72"></script>
 <script src="calendario.js?v=46"></script>
 <script src="limpeza.js?v=47"></script>
@@ -132,7 +132,7 @@
 <script src="mecanica.js?v=49"></script>
 <script src="recortar.js?v=67"></script>
 <script src="som.js?v=69"></script>
-<script src="acessos.js?v=73"></script>
+<script src="acessos.js?v=74"></script>
 <script>
 "use strict";
 /* ===== Portal das Designações (GitHub Pages) =====
@@ -2342,7 +2342,7 @@ function parseInviteHash() {
     return { accessToken: params.access_token,
       refreshToken: params.refresh_token || "",
       expiresIn: parseInt(params.expires_in, 10) || 3600,
-      type: params.type || "invite" };
+      type: params.type || "" };
   return null;
 }
 (function boot() {
