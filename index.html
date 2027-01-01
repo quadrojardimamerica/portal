@@ -116,7 +116,7 @@
   document.documentElement.setAttribute("data-theme","light");
   document.documentElement.setAttribute("data-palette","verde");}})();
 </script>
-<link rel="stylesheet" href="estilo.css?v=74">
+<link rel="stylesheet" href="estilo.css?v=75">
 </head>
 <body>
 <div id="root"></div>
@@ -124,7 +124,7 @@
 <script src="congregacoes-regiao.js?v=58"></script>
 <script src="publicacoes.js?v=43"></script>
 <script src="discursos.js?v=61"></script>
-<script src="visual.js?v=74"></script>
+<script src="visual.js?v=75"></script>
 <script src="cadastro.js?v=72"></script>
 <script src="calendario.js?v=46"></script>
 <script src="limpeza.js?v=47"></script>
@@ -132,7 +132,7 @@
 <script src="mecanica.js?v=49"></script>
 <script src="recortar.js?v=67"></script>
 <script src="som.js?v=69"></script>
-<script src="acessos.js?v=74"></script>
+<script src="acessos.js?v=75"></script>
 <script>
 "use strict";
 /* ===== Portal das Designações (GitHub Pages) =====
@@ -635,7 +635,7 @@ function fetchData() {
     loading = false;
     if (err && err.authExpired) {
       clearSession(); data = null;
-      showLogin("Sua entrada venceu. Entre de novo com seu e-mail e senha. Nada foi apagado.");
+      showLogin("Sua entrada venceu. Entre de novo pelo Google. Nada foi apagado.");
       return;
     }
     var cached = (err && err.network) ? loadCachedDataOffline() : null;
@@ -684,7 +684,7 @@ function flushSave() {
     if (err && err.authExpired) {
       storePendingOffline();
       clearSession(); data = null;
-      showLogin("Sua entrada venceu. Entre de novo com seu e-mail e senha. A última mudança ficou guardada neste aparelho e sobe depois que entrar de novo.");
+      showLogin("Sua entrada venceu. Entre de novo pelo Google. A última mudança ficou guardada neste aparelho e sobe depois que entrar de novo.");
       return;
     }
     if (err && err.network) {
@@ -756,31 +756,11 @@ function showLogin(message, kind) {
     googleButtonHtml("google-btn") +
     '<p class="dim" style="text-align:center;margin:.8rem 0">' +
     "Acesso exclusivo para participantes autorizados.</p>" +
-    '<p class="login-divisor"><span>ou entre com e-mail e senha</span></p>' +
-    '<form id="login-form" autocomplete="on">' +
-    '<label class="field"><span>Seu e-mail</span>' +
-    '<input type="email" id="login-email" autocomplete="username" ' +
-    'inputmode="email" placeholder="Ex.: nome@gmail.com"></label>' +
-    '<label class="field"><span>Sua senha</span>' +
-    '<input type="password" id="login-password" ' +
-    'autocomplete="current-password" placeholder="Sua senha"></label>' +
-    '<label class="showpass"><input type="checkbox" id="login-show"> Mostrar a senha</label>' +
-    '<button type="submit" class="btn primary block" id="login-btn">Entrar</button>' +
-    '<button type="button" class="btn block" id="forgot-btn" style="margin-top:.6rem">Esqueci minha senha</button>' +
-    "</form>" +
-    '<p class="dim">O acesso é só para quem foi convidado por ' +
-    "e-mail. Se o convite chegou no seu e-mail, abra o " +
-    "link dele para criar a sua senha aqui no Portal — depois é só " +
-    "entrar com o e-mail e a senha.</p>");
-  wireShowPassword("login-show", ["login-password"]);
+    '<p class="dim" style="text-align:center">Entre com a conta ' +
+    "do Google que foi autorizada para você. Não precisa digitar " +
+    "senha nenhuma aqui no Portal.</p>");
   var gBtn = $("#google-btn");
   if (gBtn) gBtn.onclick = entrarComGoogle;
-  $("#login-form").addEventListener("submit", function (e) {
-    e.preventDefault(); doLogin();
-  });
-  $("#forgot-btn").onclick = doForgot;
-  var emailEl = $("#login-email");
-  if (emailEl) emailEl.focus();
 }
 function doLogin() {
   var email = $("#login-email").value.trim().toLowerCase();
@@ -2350,7 +2330,7 @@ function parseInviteHash() {
   if (inv) { try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} }
   if (inv && inv.error) {
     showLogin("O login com o Google foi cancelado ou não deu certo " +
-      "agora. Tente de novo, ou entre com e-mail e senha.");
+      "agora. Tente de novo pelo botão do Google.");
     return;
   }
   if (inv && (inv.type === "invite" || inv.type === "recovery")) {
