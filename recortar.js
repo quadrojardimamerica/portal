@@ -119,7 +119,12 @@ function recReset() {
 }
 function recClone(x) { return JSON.parse(JSON.stringify(x)); }
 function recPad(n) { return (n < 10 ? "0" : "") + n; }
-function recMapaUrl(t) { return "assets/recortar/cartao-" + recPad(t) + ".jpg"; }
+/* Cartões com código secreto no nome (segurança, 01/01/2027):
+   nome previsível cartao-01..20 saiu do endereço público. */
+var REC_CARTOES = ["cartao-c1ddae5f1498c288.jpg", "cartao-0a6092cfaed3bc51.jpg", "cartao-1718ff4a766fdd09.jpg", "cartao-70a927287bec71de.jpg", "cartao-a71302510bb6bf0b.jpg", "cartao-19ce11e1c26849d2.jpg", "cartao-815597087082a0f8.jpg", "cartao-b473d46fcac99411.jpg", "cartao-73b623705d0001cc.jpg", "cartao-80d1e6857a8c02bc.jpg", "cartao-79a1f8d73eece3d7.jpg", "cartao-bf24018b6e34307c.jpg", "cartao-8fd87474b03d208d.jpg", "cartao-83735eef4afded80.jpg", "cartao-8cbf8b0ca3093902.jpg", "cartao-e561f11de0fb8157.jpg", "cartao-cf4791b9f1b00009.jpg", "cartao-a0c1b72cd058a02b.jpg", "cartao-58a50973ac3de552.jpg", "cartao-e04e7c4c2874ef21.jpg"];
+function recMapaUrl(t) {
+  return "assets/recortar/" + (REC_CARTOES[t - 1] || REC_CARTOES[0]);
+}
 function recQuadrasDe(t) {
   return (recS ? recS.quadras : []).filter(function (q) {
     return q.territorio === t;

@@ -116,7 +116,7 @@
   document.documentElement.setAttribute("data-theme","light");
   document.documentElement.setAttribute("data-palette","verde");}})();
 </script>
-<link rel="stylesheet" href="estilo.css?v=75">
+<link rel="stylesheet" href="estilo.css?v=76">
 </head>
 <body>
 <div id="root"></div>
@@ -124,15 +124,15 @@
 <script src="congregacoes-regiao.js?v=58"></script>
 <script src="publicacoes.js?v=43"></script>
 <script src="discursos.js?v=61"></script>
-<script src="visual.js?v=75"></script>
+<script src="visual.js?v=76"></script>
 <script src="cadastro.js?v=72"></script>
 <script src="calendario.js?v=46"></script>
 <script src="limpeza.js?v=47"></script>
 <script src="nvmc.js?v=48"></script>
 <script src="mecanica.js?v=49"></script>
-<script src="recortar.js?v=67"></script>
+<script src="recortar.js?v=76"></script>
 <script src="som.js?v=69"></script>
-<script src="acessos.js?v=75"></script>
+<script src="acessos.js?v=76"></script>
 <script>
 "use strict";
 /* ===== Portal das Designações (GitHub Pages) =====
@@ -855,12 +855,65 @@ function showCreatePassword() {
   });
   $("#new-password").focus();
 }
+/* Segurança (Camargo, 01/01/2027): ao sair, a cópia dos dados
+   daquele login guardada neste aparelho é apagada junto, para não
+   ficar alcançável por fora do aplicativo num aparelho
+   compartilhado. Preferências inocentes (cor, claro/escuro, padrão
+   de ruazinha) ficam. Mudança ainda não subida nunca se perde em
+   silêncio: se houver pendente, a tela avisa antes e só apaga com
+   a confirmação da pessoa. */
+var COPIAS_DO_LOGIN = [
+  "portal-designacoes-dados-v1:", "portal-designacoes-pendente-v1:",
+  "portal-publicacoes-dados-v1:", "portal-publicacoes-pendente-v1:",
+  "portal-recortar-dados-v1:", "portal-recortar-pendente-v1:"];
+function temMudancaPendente(email) {
+  if (!email) return false;
+  try {
+    return COPIAS_DO_LOGIN.some(function (p) {
+      return p.indexOf("pendente") >= 0 &&
+        !!localStorage.getItem(p + email);
+    });
+  } catch (e) { return false; }
+}
+function apagarCopiasDoLogin(email) {
+  if (!email) return;
+  try {
+    COPIAS_DO_LOGIN.forEach(function (p) {
+      localStorage.removeItem(p + email);
+    });
+  } catch (e) {}
+  /* Cache do service worker guarda só o programa e imagens, nunca
+     dado do servidor; mesmo assim, imagens de mapa abertas neste
+     login saem do cache ao sair. */
+  if ("caches" in window) {
+    caches.keys().then(function (ks) {
+      ks.forEach(function (k) {
+        caches.open(k).then(function (c) {
+          c.keys().then(function (reqs) {
+            reqs.forEach(function (r) {
+              if (/\/quadras\/|\/assets\/recortar\//.test(r.url))
+                c.delete(r);
+            });
+          });
+        });
+      });
+    }).catch(function () {});
+  }
+}
 function doLogout() {
+  var emailSaindo = session && session.email;
+  if (temMudancaPendente(emailSaindo) && !window.confirm(
+      "Há mudança guardada neste aparelho que ainda não subiu " +
+      "para o servidor.\n\nSe sair agora, essa mudança será " +
+      "apagada junto com a cópia dos dados deste aparelho.\n\n" +
+      "Quer sair mesmo assim?")) return;
   dataVersion++;
   acessoAtual = null; acessoEstado = ""; acessosLista = null;
   var token = session && session.access_token;
-  clearSession(); data = null; saveState = ""; saveDirty = false;
+  clearSession(); apagarCopiasDoLogin(emailSaindo);
+  data = null; saveState = ""; saveDirty = false;
   if (typeof pubReset === "function") pubReset();
+  if (typeof recReset === "function") recReset();
   ui.tab = TABS[0]; ui.menuOpen = false; ui.configOpen = false;
   ui.cad.selectedId = null;
   ui.nvmc.monthKey = null; ui.nvmc.weekKey = null; ui.nvmc.openSlot = null;
