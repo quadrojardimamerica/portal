@@ -113,6 +113,13 @@ function configCoresBtnHtml() {
    programação com cornetinha, ajustes, relatórios, grupos,
    painel, pedidos e territórios). */
 var TAB_VISUAL = {
+  "Acessos": {
+    titulo: "Acessos",
+    sub: "Quem pode entrar no Portal",
+    icone: "icone-ajustes.png",
+    busca: "Buscar por nome ou e-mail…",
+    filtro: ".acesso-card",
+    addLabel: "Adicionar" },
   "Cadastro de Privilégios dos Irmãos": {
     titulo: "Cadastro de Privilégios",
     sub: "Congregação Jardim América",
@@ -316,6 +323,11 @@ function acaoAdicionarAba() {
   if (ui.tab === "Recortar Quadras") {
     if (!rolarPara("#rec-mapa, .rec-mapa-wrap"))
       rolarPara(".rec-grid");
+    return;
+  }
+  if (ui.tab === "Acessos") {
+    var campoAcesso = $("#acesso-nome");
+    if (campoAcesso) { campoAcesso.focus(); campoAcesso.scrollIntoView(); }
     return;
   }
   if (ui.tab === "Som") {

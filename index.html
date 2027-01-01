@@ -116,7 +116,7 @@
   document.documentElement.setAttribute("data-theme","light");
   document.documentElement.setAttribute("data-palette","verde");}})();
 </script>
-<link rel="stylesheet" href="estilo.css?v=71">
+<link rel="stylesheet" href="estilo.css?v=73">
 </head>
 <body>
 <div id="root"></div>
@@ -124,7 +124,7 @@
 <script src="congregacoes-regiao.js?v=58"></script>
 <script src="publicacoes.js?v=43"></script>
 <script src="discursos.js?v=61"></script>
-<script src="visual.js?v=72"></script>
+<script src="visual.js?v=73"></script>
 <script src="cadastro.js?v=72"></script>
 <script src="calendario.js?v=46"></script>
 <script src="limpeza.js?v=47"></script>
@@ -132,6 +132,7 @@
 <script src="mecanica.js?v=49"></script>
 <script src="recortar.js?v=67"></script>
 <script src="som.js?v=69"></script>
+<script src="acessos.js?v=73"></script>
 <script>
 "use strict";
 /* ===== Portal das Designações (GitHub Pages) =====
@@ -168,7 +169,7 @@ function myTable() {
 var USERS = {
   "apctccjdr@gmail.com": { name: "Camargo", all: true, canEdit: true },
   "adrianocarbinatto2019@gmail.com": { name: "Adriano Carbinatto",
-    canEdit: false, canEditNvmc: true,
+    canEdit: false, canEditNvmc: true, acessoBloqueado: true,
     tabs: ["Cadastro de Privilégios dos Irmãos",
       "Nossa Vida e Ministério Cristão"] },
   /* Jamenson Lisboa, servo de territórios: só vê Territórios, e a
@@ -177,6 +178,7 @@ var USERS = {
     canEdit: false, tabs: ["Territórios"], portalData: false }
 };
 var TABS = [
+  "Acessos",
   "Cadastro de Privilégios dos Irmãos",
   "Calendário de Eventos Especiais",
   "Designação Mecânica",
@@ -324,7 +326,18 @@ function esc(s) {
 }
 function $(sel) { return document.querySelector(sel); }
 function roleOf(email) { return USERS[String(email || "").toLowerCase()] || null; }
-function myRole() { return session ? roleOf(session.email) : null; }
+function myRole() {
+  if (!session) return null;
+  if (typeof acessoEstado !== "undefined" && acessoEstado &&
+      acessoEstado !== "ativo") return null;
+  if (typeof acessoAtual !== "undefined" && acessoAtual)
+    return papelDoAcesso(acessoAtual) || roleOf(session.email);
+  var r = roleOf(session.email);
+  if (r && r.acessoBloqueado &&
+      !(typeof acessoEstado !== "undefined" && acessoEstado === "ativo"))
+    return null;
+  return r;
+}
 function canEdit() { var r = myRole(); return !!(r && r.canEdit); }
 /* Quem designa em Nossa Vida e Ministério Cristão: o Camargo (tudo)
    e o irmão Adriano (só esta aba; Cadastro continua visualização e
@@ -738,11 +751,12 @@ function wireShowPassword(checkId, inputIds) {
 }
 function showLogin(message, kind) {
   authShell("Entrar no Portal",
-    "<p>Entre com o seu <b>e-mail</b> e a <b>senha</b> que você criou. " +
-    "O Camargo visualiza e edita tudo; o irmão Adriano Carbinatto " +
-    "visualiza o Cadastro de Privilégios e Nossa Vida e Ministério " +
-    "Cristão, sem editar; e o irmão Jamenson Lisboa vê os " +
-    "Territórios.</p>" + authMsg(message, kind),
+    "<p>Seja bem-vindo! Acesse sua conta para consultar suas " +
+    "designações.</p>" + authMsg(message, kind),
+    googleButtonHtml("google-btn") +
+    '<p class="dim" style="text-align:center;margin:.8rem 0">' +
+    "Acesso exclusivo para participantes autorizados.</p>" +
+    '<p class="login-divisor"><span>ou entre com e-mail e senha</span></p>' +
     '<form id="login-form" autocomplete="on">' +
     '<label class="field"><span>Seu e-mail</span>' +
     '<input type="email" id="login-email" autocomplete="username" ' +
@@ -759,6 +773,8 @@ function showLogin(message, kind) {
     "link dele para criar a sua senha aqui no Portal — depois é só " +
     "entrar com o e-mail e a senha.</p>");
   wireShowPassword("login-show", ["login-password"]);
+  var gBtn = $("#google-btn");
+  if (gBtn) gBtn.onclick = entrarComGoogle;
   $("#login-form").addEventListener("submit", function (e) {
     e.preventDefault(); doLogin();
   });
@@ -861,6 +877,7 @@ function showCreatePassword() {
 }
 function doLogout() {
   dataVersion++;
+  acessoAtual = null; acessoEstado = ""; acessosLista = null;
   var token = session && session.access_token;
   clearSession(); data = null; saveState = ""; saveDirty = false;
   if (typeof pubReset === "function") pubReset();
@@ -885,9 +902,23 @@ window.addEventListener("online", function () {
   }
 });
 function enterPortal() {
-  if (!myRole()) { data = null; render(); return; }
-  ui.tab = allowedTabs()[0];
-  fetchData();
+  verificarAcesso().then(function (estado) {
+    if (estado !== "ativo" || !myRole()) {
+      data = null; showAcessoNaoAutorizado(); return;
+    }
+    ui.tab = allowedTabs()[0] === "Acessos"
+      ? "Cadastro de Privilégios dos Irmãos" : allowedTabs()[0];
+    fetchData();
+  }).catch(function (err) {
+    if (err && err.authExpired) {
+      clearSession(); data = null;
+      showLogin("Sua entrada venceu. Entre de novo. Nada foi apagado.");
+      return;
+    }
+    if (!myRole()) { data = null; showAcessoNaoAutorizado(); return; }
+    ui.tab = allowedTabs()[0];
+    fetchData();
+  });
 }
 
 /* ----- estrutura da tela ----- */
@@ -913,6 +944,7 @@ function render() {
      sem abrir o menu Abas, que fica só com a lista de abas. */
   if (ui.configOpen) html += painelConfiguracaoHtml();
   if (!role) {
+    showAcessoNaoAutorizado(); return;
     html += '<section class="center"><h1>Este e-mail não tem acesso ao Portal</h1>' +
       "<p>O Portal das Designações é só para quem foi convidado. " +
       "Confira se entrou com o e-mail certo — o do convite — " +
@@ -1010,6 +1042,7 @@ function renderContent() {
       '<a href="' + esc(ext.url) + '" target="_blank" rel="noreferrer">' +
       "Abrir em tela cheia</a></p></iframe>";
   }
+  if (ui.tab === "Acessos") return renderAcessos();
   if (loading)
     return "<h1>" + esc(ui.tab) + '</h1><p class="dim">Carregando…</p>';
   if (dataError === "network" || dataError === "load")
@@ -1032,6 +1065,7 @@ function renderContent() {
   if (ui.tab === "Limpeza") return renderLimpeza();
   if (ui.tab === "Nossa Vida e Ministério Cristão") return renderNvmc();
   if (ui.tab === "Som") return renderSom();
+  if (ui.tab === "Acessos") return renderAcessos();
   return '<section class="center"><h1>' + esc(ui.tab) + "</h1>" +
     "<p>Esta aba ainda vai ser construída. Por enquanto, o cadastro de " +
     "privilégios dos irmãos é a base de tudo.</p></section>";
@@ -1068,6 +1102,7 @@ function wireContent() {
   if (ui.tab === "Limpeza") wireLimpeza();
   if (ui.tab === "Nossa Vida e Ministério Cristão") wireNvmc();
   if (ui.tab === "Som") wireSom();
+  if (ui.tab === "Acessos") wireAcessos();
 }
 
 /* Cadastro de Privilégios mora em cadastro.js (arquivo próprio,
@@ -2314,11 +2349,21 @@ function parseInviteHash() {
   var inv = parseInviteHash();
   if (inv) { try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} }
   if (inv && inv.error) {
-    showLogin("Este link venceu ou já foi usado. Toque em “Esqueci minha " +
-      "senha” para receber um link novo.");
+    showLogin("O login com o Google foi cancelado ou não deu certo " +
+      "agora. Tente de novo, ou entre com e-mail e senha.");
     return;
   }
-  if (inv) { invite = inv; showCreatePassword(); return; }
+  if (inv && (inv.type === "invite" || inv.type === "recovery")) {
+    invite = inv; showCreatePassword(); return;
+  }
+  if (inv) {
+    /* Volta do Google (ou de outro provedor): já é sessão pronta,
+       sem criar senha. Quem autoriza é a tabela de acessos. */
+    storeSession({ access_token: inv.accessToken,
+      refresh_token: inv.refreshToken, expires_in: inv.expiresIn },
+      jwtEmail(inv.accessToken));
+    enterPortal(); return;
+  }
   session = loadSession();
   if (session) enterPortal();
   else showLogin();
